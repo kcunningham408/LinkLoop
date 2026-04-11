@@ -3,6 +3,7 @@ const auth = require('../middleware/auth');
 const GlucoseReading = require('../models/GlucoseReading');
 const MoodEntry = require('../models/MoodEntry');
 const User = require('../models/User');
+const CareCircle = require('../models/CareCircle');
 const Groq = require('groq-sdk');
 
 const router = express.Router();
@@ -446,7 +447,7 @@ router.get('/ai-summary', auth, async (req, res) => {
     since.setHours(since.getHours() - parseInt(hours));
 
     const [readings, user, moodEntries] = await Promise.all([
-      GlucoseReading.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }),
+      GlucoseReading.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }).limit(2000),
       User.findById(req.user.userId).select('settings name timezone'),
       MoodEntry.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }).limit(20),
     ]);
@@ -465,7 +466,7 @@ router.get('/ai-summary', auth, async (req, res) => {
       const moodSummary = moodEntries.map(m => {
         const label = moodLabels[m.label] || m.label;
         const time = formatLocalDateTime(m.timestamp, tz);
-        const noteStr = m.note ? ` — "${m.note}"` : '';
+        const noteStr = m.note ? ` — "${String(m.note).replace(/[\n\r\\"/]/g, ' ').slice(0, 100)}"` : '';
         return `${m.emoji} ${label} (${time})${noteStr}`;
       }).join('\n  ');
 
@@ -525,7 +526,7 @@ router.get('/ai-trends', auth, async (req, res) => {
     since.setHours(since.getHours() - parseInt(hours));
 
     const [readings, user, moodEntries] = await Promise.all([
-      GlucoseReading.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }),
+      GlucoseReading.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }).limit(2000),
       User.findById(req.user.userId).select('settings name timezone'),
       MoodEntry.find({ userId: req.user.userId, timestamp: { $gte: since } }).sort({ timestamp: -1 }).limit(20),
     ]);
@@ -550,7 +551,7 @@ router.get('/ai-trends', auth, async (req, res) => {
       const moodSummary = moodEntries.slice(0, 10).map(m => {
         const label = moodLabels[m.label] || m.label;
         const time = formatLocalDateTime(m.timestamp, tz);
-        const noteStr = m.note ? ` — "${m.note}"` : '';
+        const noteStr = m.note ? ` — "${String(m.note).replace(/[\n\r\\"/]/g, ' ').slice(0, 100)}"` : '';
         return `${m.emoji} ${label} (${time})${noteStr}`;
       }).join('\n  ');
       moodContext = `\n\nMOOD/NOTES (${moodEntries.length} entries):\n  ${moodSummary}\n- If mood entries or notes correlate with glucose patterns (e.g. "stressed" near a spike, "sick" near erratic readings), create a trend observation about it. This helps the user see mood↔glucose connections.`;
@@ -740,13 +741,37 @@ const conversationCache = new Map(); // key: userId → [{ role, content }]
 // @access  Private
 router.post('/ask', auth, async (req, res) => {
   try {
-    // Only warriors, hybrids, and admins can use Ask Loop
-    const askUser = await User.findById(req.user.userId).select('role');
-    if (askUser && askUser.role === 'member') {
-      return res.json({
-        answer: "Ask Loop is a warrior feature — it uses your glucose data to answer questions! 🧠",
-        context: null
+    const askUser = await User.findById(req.user.userId).select('role linkedOwnerId activeViewingId');
+    if (!askUser) {
+      return res.status(403).json({ answer: "Account not found.", context: null });
+    }
+
+    const isMember = askUser.role === 'member';
+    let dataOwnerId = req.user.userId;
+    let dataOwnerName = null;
+
+    if (isMember) {
+      // Members view their linked warrior's data
+      const ownerId = askUser.activeViewingId || askUser.linkedOwnerId;
+      if (!ownerId) {
+        return res.status(403).json({
+          answer: "You're not linked to a warrior yet. Join a Care Circle first! 🔗",
+          context: null
+        });
+      }
+      // Verify active membership
+      const membership = await CareCircle.findOne({
+        ownerId, memberId: req.user.userId, status: 'active'
       });
+      if (!membership) {
+        return res.status(403).json({
+          answer: "You don't have an active Care Circle connection. Ask your warrior to invite you! 🔗",
+          context: null
+        });
+      }
+      dataOwnerId = ownerId;
+      const owner = await User.findById(ownerId).select('name');
+      dataOwnerName = owner?.name || 'your warrior';
     }
 
     const { question } = req.body;
@@ -767,17 +792,17 @@ router.post('/ask', auth, async (req, res) => {
 
     const userId = req.user.userId;
 
-    // Gather user data context (last 72h)
+    // Gather data context (last 72h) — for members, use their warrior's data
     const since72h = new Date();
     since72h.setHours(since72h.getHours() - 72);
     const since24h = new Date();
     since24h.setHours(since24h.getHours() - 24);
 
     const [readings72h, readings24h, user, moodEntries] = await Promise.all([
-      GlucoseReading.find({ userId, timestamp: { $gte: since72h } }).sort({ timestamp: -1 }),
-      GlucoseReading.find({ userId, timestamp: { $gte: since24h } }).sort({ timestamp: -1 }),
-      User.findById(userId).select('settings name timezone'),
-      MoodEntry.find({ userId, timestamp: { $gte: since72h } }).sort({ timestamp: -1 }).limit(20),
+      GlucoseReading.find({ userId: dataOwnerId, timestamp: { $gte: since72h } }).sort({ timestamp: -1 }).limit(1000),
+      GlucoseReading.find({ userId: dataOwnerId, timestamp: { $gte: since24h } }).sort({ timestamp: -1 }).limit(500),
+      User.findById(dataOwnerId).select('settings name timezone'),
+      MoodEntry.find({ userId: dataOwnerId, timestamp: { $gte: since72h } }).sort({ timestamp: -1 }).limit(20),
     ]);
 
     const tz = user?.timezone || 'America/New_York';
@@ -827,7 +852,7 @@ LAST 72 HOURS:
       const moodLabels = { great: 'Great', good: 'Good', okay: 'Okay', tired: 'Tired', stressed: 'Stressed', sick: 'Sick', low_energy: 'Low Energy', anxious: 'Anxious' };
       const moodTimeline = moodEntries.slice(0, 10).map(m => {
         const t = formatLocalDateTime(m.timestamp, tz);
-        const noteStr = m.note ? ` — "${m.note}"` : '';
+        const noteStr = m.note ? ` — "${String(m.note).replace(/[\n\r\\"/]/g, ' ').slice(0, 100)}"` : '';
         return `${m.emoji} ${moodLabels[m.label] || m.label} (${t})${noteStr}`;
       }).join('\n  ');
       dataContext += `\n\nMOOD ENTRIES:\n  ${moodTimeline}`;
@@ -841,6 +866,10 @@ LAST 72 HOURS:
     const history = conversationCache.get(cacheKey);
 
     // Build messages array
+    const memberContext = isMember
+      ? `\n\nIMPORTANT: The person asking is a Care Circle MEMBER (caregiver/supporter), not the person with diabetes. They are viewing ${dataOwnerName}'s glucose data. Address them as a supporter — say "their" not "your" when referring to glucose data. Be supportive and informative.`
+      : '';
+
     const messages = [
       {
         role: 'system',
@@ -859,7 +888,7 @@ ABSOLUTE RULES:
 - You OBSERVE and ANALYZE patterns — you do NOT prescribe
 - If asked for medical advice, warmly redirect: "That's a great question for your care team!"
 - Refer to the app as a "wellness journal" — not a medical device
-- 1 emoji per response max
+- 1 emoji per response max${memberContext}
 
 DATA CONTEXT:
 ${dataContext}
@@ -940,10 +969,10 @@ router.get('/weekly-report', auth, async (req, res) => {
     const twoWeeksAgo = new Date(now); twoWeeksAgo.setDate(now.getDate() - 14);
 
     const [thisWeekReadings, prevWeekReadings, thisWeekMoods, prevWeekMoods] = await Promise.all([
-      GlucoseReading.find({ userId, timestamp: { $gte: weekAgo } }).sort({ timestamp: -1 }),
-      GlucoseReading.find({ userId, timestamp: { $gte: twoWeeksAgo, $lt: weekAgo } }).sort({ timestamp: -1 }),
-      MoodEntry.find({ userId, timestamp: { $gte: weekAgo } }).sort({ timestamp: -1 }),
-      MoodEntry.find({ userId, timestamp: { $gte: twoWeeksAgo, $lt: weekAgo } }).sort({ timestamp: -1 }),
+      GlucoseReading.find({ userId, timestamp: { $gte: weekAgo } }).sort({ timestamp: -1 }).limit(3000),
+      GlucoseReading.find({ userId, timestamp: { $gte: twoWeeksAgo, $lt: weekAgo } }).sort({ timestamp: -1 }).limit(3000),
+      MoodEntry.find({ userId, timestamp: { $gte: weekAgo } }).sort({ timestamp: -1 }).limit(100),
+      MoodEntry.find({ userId, timestamp: { $gte: twoWeeksAgo, $lt: weekAgo } }).sort({ timestamp: -1 }).limit(100),
     ]);
 
     if (thisWeekReadings.length === 0) {
@@ -1191,7 +1220,7 @@ router.get('/glucose-story', auth, async (req, res) => {
       try {
         const blockDescriptions = activeBlocks.map(b => {
           const moodStr = b.moods.length > 0
-            ? ` Moods: ${b.moods.map(m => `${m.emoji} ${m.label}${m.note ? ` ("${m.note}")` : ''}`).join(', ')}`
+            ? ` Moods: ${b.moods.map(m => `${m.emoji} ${m.label}${m.note ? ` ("${String(m.note).replace(/[\n\r\\"/]/g, ' ').slice(0, 100)}")` : ''}`).join(', ')}`
             : '';
           return `${b.emoji} ${b.label}: avg ${b.stats.avg} mg/dL, ${b.stats.tir}% TIR, range ${b.stats.min}-${b.stats.max}, ${b.stats.count} readings, ${b.stats.lowCount} lows, ${b.stats.highCount} highs${moodStr}`;
         }).join('\n');

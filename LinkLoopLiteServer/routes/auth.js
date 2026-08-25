@@ -1,9 +1,45 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
+const { deliverPasswordResetCode } = require('../services/passwordResetDelivery');
 
 const router = express.Router();
+
+// Rate limiters for auth endpoints (brute-force protection)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 attempts per window
+  message: { message: 'Too many attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const resetLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 5, // 5 attempts per window
+  message: { message: 'Too many reset attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const watchClaimLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: { message: 'Too many pairing attempts. Generate a new code and try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const signUserToken = (user, expiresIn = '30d') => jwt.sign(
+  { userId: user._id, tokenVersion: user.authTokenVersion ?? 0 },
+  process.env.JWT_SECRET,
+  { expiresIn }
+);
+
+const hashOneTimeCode = (purpose, code) => crypto
+  .createHmac('sha256', process.env.JWT_SECRET)
+  .update(`${purpose}:${code}`)
+  .digest('hex');
 
 // Normalize phone: strip non-digits, ensure 10+ digits
 const normalizePhone = (phone) => {
@@ -24,6 +60,7 @@ const userResponse = (user) => ({
   linkedOwnerId: user.linkedOwnerId || null,
   activeViewingId: user.activeViewingId || null,
   profileEmoji: user.profileEmoji,
+  avatar: user.avatar || null,
   settings: user.settings,
   createdAt: user.createdAt
 });
@@ -31,14 +68,14 @@ const userResponse = (user) => ({
 // @route   POST /api/auth/register
 // @desc    Register a new user with email OR phone
 // @access  Public
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res) => {
   try {
     const { email, phone, password, name, role } = req.body;
 
-    if (!password || password.length < 6) {
-      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
+      return res.status(400).json({ message: 'Password must be between 10 and 128 characters' });
     }
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 80) {
       return res.status(400).json({ message: 'Name is required' });
     }
     if (!email && !phone) {
@@ -69,7 +106,7 @@ router.post('/register', async (req, res) => {
     const userData = {
       password,
       name: name.trim(),
-      role: role || 'warrior'
+      role: ['warrior', 'member'].includes(role) ? role : 'warrior'
     };
     if (email) userData.email = email.toLowerCase().trim();
     if (normalizedPhone) userData.phone = normalizedPhone;
@@ -78,11 +115,7 @@ router.post('/register', async (req, res) => {
     await user.save();
 
     // Create JWT token
-    const token = jwt.sign(
-      { userId: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    const token = signUserToken(user);
 
     res.status(201).json({
       message: 'Account created successfully',
@@ -98,7 +131,7 @@ router.post('/register', async (req, res) => {
 // @route   POST /api/auth/login
 // @desc    Login user with email OR phone + password
 // @access  Public
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   try {
     const { email, phone, password } = req.body;
 
@@ -132,11 +165,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Create JWT token
-    const token = jwt.sign(
-      { userId: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    const token = signUserToken(user);
 
     res.json({
       message: 'Login successful',
@@ -152,20 +181,14 @@ router.post('/login', async (req, res) => {
 // @route   POST /api/auth/forgot-password
 // @desc    Generate a 6-digit reset code (returned in response — in production, email it)
 // @access  Public
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', resetLimiter, async (req, res) => {
   try {
-    const { email, phone } = req.body;
-    if (!email && !phone) {
-      return res.status(400).json({ message: 'Email or phone number is required' });
+    const { email } = req.body;
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({ message: 'Email address is required' });
     }
 
-    let user;
-    if (email) {
-      user = await User.findOne({ email: email.toLowerCase().trim() });
-    } else {
-      const normalizedPhone = normalizePhone(phone);
-      if (normalizedPhone) user = await User.findOne({ phone: normalizedPhone });
-    }
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
 
     if (!user) {
       // Don't reveal if account exists — always return success
@@ -174,18 +197,26 @@ router.post('/forgot-password', async (req, res) => {
 
     // Generate 6-digit code
     const resetCode = crypto.randomInt(100000, 999999).toString();
-    user.resetToken = resetCode;
+    user.resetToken = hashOneTimeCode('password-reset', resetCode);
     user.resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+    user.resetAttempts = 0;
     await user.save();
 
-    // In production, you'd email/text this code. For now, return it in the response.
-    // TODO: Integrate email service (SendGrid, SES, etc.)
-    console.log(`[Auth] Password reset code for ${user.email || user.phone}: ${resetCode}`);
+    let delivered = false;
+    try {
+      delivered = await deliverPasswordResetCode(user, resetCode);
+    } catch (deliveryErr) {
+      console.error('[Auth] Password reset delivery failed:', deliveryErr.message);
+    }
+    if (!delivered) {
+      user.resetToken = null;
+      user.resetTokenExpiry = null;
+      await user.save();
+      console.error('[Auth] Password reset email delivery is not configured');
+    }
 
     res.json({
       message: 'If an account exists, a reset code has been sent.',
-      // Remove this line before production — it's here for dev/testing only
-      _devResetCode: process.env.NODE_ENV !== 'production' ? resetCode : undefined,
     });
   } catch (err) {
     console.error('Forgot password error:', err);
@@ -196,25 +227,30 @@ router.post('/forgot-password', async (req, res) => {
 // @route   POST /api/auth/reset-password
 // @desc    Reset password using the 6-digit code
 // @access  Public
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', resetLimiter, async (req, res) => {
   try {
-    const { email, phone, resetCode, newPassword } = req.body;
+    const { email, resetCode, newPassword } = req.body;
     if (!resetCode || !newPassword) {
       return res.status(400).json({ message: 'Reset code and new password are required' });
     }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    if (typeof newPassword !== 'string' || newPassword.length < 10 || newPassword.length > 128) {
+      return res.status(400).json({ message: 'Password must be between 10 and 128 characters' });
     }
 
-    let user;
-    if (email) {
-      user = await User.findOne({ email: email.toLowerCase().trim() });
-    } else if (phone) {
-      const normalizedPhone = normalizePhone(phone);
-      if (normalizedPhone) user = await User.findOne({ phone: normalizedPhone });
+    if (typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({ message: 'Email address is required' });
     }
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
 
-    if (!user || user.resetToken !== resetCode) {
+    if (!user || !user.resetToken || user.resetToken !== hashOneTimeCode('password-reset', String(resetCode))) {
+      if (user?.resetToken) {
+        user.resetAttempts = (user.resetAttempts || 0) + 1;
+        if (user.resetAttempts >= 5) {
+          user.resetToken = null;
+          user.resetTokenExpiry = null;
+        }
+        await user.save();
+      }
       return res.status(400).json({ message: 'Invalid or expired reset code' });
     }
 
@@ -225,10 +261,12 @@ router.post('/reset-password', async (req, res) => {
     user.password = newPassword; // will be hashed by pre-save hook
     user.resetToken = null;
     user.resetTokenExpiry = null;
+    user.resetAttempts = 0;
+    user.authTokenVersion = (user.authTokenVersion || 0) + 1;
     await user.save();
 
-    // Auto-login: return a fresh token
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '30d' });
+    // Auto-login with the new version. Every older phone/watch token is revoked.
+    const token = signUserToken(user);
 
     res.json({
       message: 'Password reset successfully',
@@ -254,9 +292,10 @@ router.post('/watch-pair', auth, async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     // Generate a 6-digit numeric code
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    user.watchPairCode = code;
+    const code = crypto.randomInt(100000, 1000000).toString();
+    user.watchPairCode = hashOneTimeCode('watch-pair', code);
     user.watchPairExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    user.watchPairAttempts = 0;
     await user.save();
 
     res.json({ code, expiresIn: 600 });
@@ -269,29 +308,28 @@ router.post('/watch-pair', auth, async (req, res) => {
 // @route   POST /api/auth/watch-claim
 // @desc    Watch sends a 6-digit code and receives a JWT
 // @access  Public (no auth needed — the code IS the auth)
-router.post('/watch-claim', async (req, res) => {
+router.post('/watch-claim', watchClaimLimiter, async (req, res) => {
   try {
     const { code } = req.body;
-    if (!code || code.length !== 6) {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ message: 'Invalid code' });
     }
 
-    const user = await User.findOne({
-      watchPairCode: code,
-      watchPairExpiry: { $gt: new Date() }
-    });
+    const user = await User.findOneAndUpdate(
+      {
+        watchPairCode: hashOneTimeCode('watch-pair', code),
+        watchPairExpiry: { $gt: new Date() }
+      },
+      { $set: { watchPairCode: null, watchPairExpiry: null, watchPairAttempts: 0 } },
+      { new: true }
+    );
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid or expired code' });
     }
 
-    // Clear the code so it can't be reused
-    user.watchPairCode = null;
-    user.watchPairExpiry = null;
-    await user.save();
-
-    // Issue a JWT for the Watch (long-lived, same as mobile)
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: '90d' });
+    // Issue a scoped-duration JWT for the Watch. Password reset revokes it.
+    const token = signUserToken(user);
 
     res.json({
       token,

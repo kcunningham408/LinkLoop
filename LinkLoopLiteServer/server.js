@@ -3,16 +3,47 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
 const axios = require('axios');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 require('dotenv').config();
+
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET must be configured with at least 32 characters');
+}
 
 const { startDexcomSyncJob } = require('./jobs/dexcomSync');
 const { startDailyJobs } = require('./jobs/dailyJobs');
+const { startAlertJobs } = require('./jobs/alertChecker');
 
 const app = express();
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',').map(origin => origin.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin) || (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin not allowed'));
+  },
+}));
+app.use(express.json({ limit: '600kb', strict: true }));
+app.use('/api', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: req => req.path === '/health',
+  message: { message: 'Too many requests. Please try again shortly.' },
+}));
+app.use((req, res, next) => {
+  res.setTimeout(35_000, () => res.status(503).json({ message: 'Request timed out' }));
+  next();
+});
 
 // Static pages (privacy policy, terms, support)
 app.use(express.static(path.join(__dirname, 'public')));
@@ -33,6 +64,7 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/linkloop'
     }
     startDexcomSyncJob();
     startDailyJobs();
+    startAlertJobs();
   })
   .catch(err => console.error('❌ MongoDB connection error:', err));
 
@@ -52,6 +84,7 @@ app.use('/api/achievements', require('./routes/achievements'));
 app.use('/api/notes', require('./routes/notes'));
 app.use('/api/challenges', require('./routes/challenges'));
 app.use('/api/push', require('./routes/push'));
+app.use('/api/events', require('./routes/events'));
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -64,6 +97,15 @@ app.get('/api/health', (req, res) => {
     database: states[dbState] || 'unknown',
     ai: groqConfigured ? 'configured' : 'not configured',
   });
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err?.type === 'entity.too.large') return res.status(413).json({ message: 'Request body is too large' });
+  if (err instanceof SyntaxError) return res.status(400).json({ message: 'Invalid JSON request body' });
+  if (err?.message === 'Origin not allowed') return res.status(403).json({ message: 'Origin not allowed' });
+  console.error('[Server] Unhandled request error:', err?.message || err);
+  return res.status(500).json({ message: 'Server error' });
 });
 
 // Start server

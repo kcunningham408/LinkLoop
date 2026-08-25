@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
 const { checkGlucoseAlert } = require('../jobs/alertChecker');
+const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
 
 const router = express.Router();
 
@@ -25,10 +26,27 @@ function mapDirection(direction) {
 }
 
 // Normalise the user-provided URL (strip trailing slash, ensure https)
+// Blocks internal/private IPs to prevent SSRF attacks
 function normalizeUrl(url) {
   let u = url.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-  return u;
+  try {
+    const parsed = new URL(u);
+    const hostname = parsed.hostname.toLowerCase();
+    // Block internal/private hosts
+    const BLOCKED = ['localhost', '127.0.0.1', '0.0.0.0', '169.254.169.254', '[::1]'];
+    if (BLOCKED.includes(hostname) ||
+        hostname.startsWith('192.168.') ||
+        hostname.startsWith('10.') ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.internal')) {
+      return null;
+    }
+    return u;
+  } catch {
+    return null;
+  }
 }
 
 // ─── Connect ─────────────────────────────────────────────────────────────────
@@ -40,6 +58,9 @@ router.post('/connect', auth, async (req, res) => {
     if (!url) return res.status(400).json({ message: 'Nightscout URL is required' });
 
     const nsUrl = normalizeUrl(url);
+    if (!nsUrl) {
+      return res.status(400).json({ message: 'Invalid Nightscout URL' });
+    }
 
     // Verify the site is reachable by hitting the status endpoint
     const headers = {};
@@ -64,7 +85,7 @@ router.post('/connect', auth, async (req, res) => {
     // Save to user
     await User.findByIdAndUpdate(req.user.userId, {
       'nightscout.url': nsUrl,
-      'nightscout.apiSecret': apiSecret || null,
+      'nightscout.apiSecret': apiSecret ? encryptCredential(apiSecret) : null,
       'nightscout.connected': true,
     });
 
@@ -106,7 +127,16 @@ router.post('/sync', auth, async (req, res) => {
 
     const nsUrl = user.nightscout.url;
     const headers = {};
-    if (user.nightscout.apiSecret) headers['api-secret'] = user.nightscout.apiSecret;
+    if (user.nightscout.apiSecret) {
+      const apiSecret = isCurrentCredential(user.nightscout.apiSecret)
+        ? decryptCredential(user.nightscout.apiSecret)
+        : user.nightscout.apiSecret;
+      headers['api-secret'] = apiSecret;
+      if (!isCurrentCredential(user.nightscout.apiSecret)) {
+        user.nightscout.apiSecret = encryptCredential(apiSecret);
+        await user.save();
+      }
+    }
 
     // Fetch up to 36 most recent SGV entries (~3 hours of 5-min readings)
     const { data: entries } = await axios.get(`${nsUrl}/api/v1/entries/sgv.json`, {

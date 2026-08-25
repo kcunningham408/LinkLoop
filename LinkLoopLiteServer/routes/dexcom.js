@@ -1,9 +1,11 @@
 const express = require('express');
 const axios = require('axios');
+const crypto = require('crypto');
 const auth = require('../middleware/auth');
 const User = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
 const { encryptPassword, getAccountId, getSessionId, syncUserViaShare } = require('../jobs/dexcomShareProvider');
+const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
 
 const router = express.Router();
 
@@ -62,7 +64,9 @@ async function refreshTokenIfNeeded(user) {
     const response = await axios.post(`${DEXCOM_BASE}/v3/oauth2/token`, new URLSearchParams({
       client_id:     DEXCOM_CLIENT_ID,
       client_secret: DEXCOM_CLIENT_SECRET,
-      refresh_token: user.dexcom.refreshToken,
+      refresh_token: isCurrentCredential(user.dexcom.refreshToken)
+        ? decryptCredential(user.dexcom.refreshToken)
+        : user.dexcom.refreshToken,
       grant_type:    'refresh_token',
     }).toString(), {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -70,8 +74,8 @@ async function refreshTokenIfNeeded(user) {
 
     const { access_token, refresh_token, expires_in } = response.data;
 
-    user.dexcom.accessToken  = access_token;
-    user.dexcom.refreshToken = refresh_token;
+    user.dexcom.accessToken  = encryptCredential(access_token);
+    user.dexcom.refreshToken = encryptCredential(refresh_token);
     user.dexcom.tokenExpiry  = new Date(Date.now() + expires_in * 1000);
     await user.save();
 
@@ -95,7 +99,14 @@ router.get('/auth', auth, async (req, res) => {
       return res.status(500).json({ message: 'Dexcom integration not configured on server' });
     }
 
-    const state = req.user.userId.toString(); // Pass userId as state so callback knows who it is
+    const state = crypto.randomBytes(32).toString('base64url');
+    const stateHash = crypto.createHash('sha256').update(state).digest('hex');
+    await User.findByIdAndUpdate(req.user.userId, {
+      dexcomOAuth: {
+        stateHash,
+        stateExpiry: new Date(Date.now() + 10 * 60 * 1000),
+      },
+    });
 
     const authUrl =
       `${DEXCOM_BASE}/v3/oauth2/login` +
@@ -126,9 +137,22 @@ router.get('/callback', async (req, res) => {
       return res.status(400).send(buildCallbackPage(false, 'Missing authorization code.'));
     }
 
-    // Validate state is a valid MongoDB ObjectId before doing anything
-    if (!/^[a-f\d]{24}$/i.test(state)) {
+    if (typeof state !== 'string' || state.length < 32 || state.length > 128) {
       return res.status(400).send(buildCallbackPage(false, 'Invalid session. Please try connecting again from the app.'));
+    }
+
+    // Atomically consume the single-use state before exchanging the code.
+    const stateHash = crypto.createHash('sha256').update(state).digest('hex');
+    const user = await User.findOneAndUpdate(
+      {
+        'dexcomOAuth.stateHash': stateHash,
+        'dexcomOAuth.stateExpiry': { $gt: new Date() },
+      },
+      { $set: { 'dexcomOAuth.stateHash': null, 'dexcomOAuth.stateExpiry': null } },
+      { new: true }
+    );
+    if (!user) {
+      return res.status(400).send(buildCallbackPage(false, 'This connection session expired or was already used. Please start again from LinkLoop.'));
     }
 
     // Exchange code for tokens
@@ -144,16 +168,10 @@ router.get('/callback', async (req, res) => {
 
     const { access_token, refresh_token, expires_in } = tokenResponse.data;
 
-    // state = userId
-    const user = await User.findById(state);
-    if (!user) {
-      return res.status(404).send(buildCallbackPage(false, 'User not found. Please try again.'));
-    }
-
     // Save tokens
     user.dexcom = {
-      accessToken:  access_token,
-      refreshToken: refresh_token,
+      accessToken:  encryptCredential(access_token),
+      refreshToken: encryptCredential(refresh_token),
       tokenExpiry:  new Date(Date.now() + expires_in * 1000),
       connected:    true,
       lastSync:     null,
@@ -224,6 +242,17 @@ router.post('/sync', auth, async (req, res) => {
     // Dexcom v3 requires exactly YYYY-MM-DDThh:mm:ss — no Z, no milliseconds
     const formatDate = (d) => d.toISOString().slice(0, 19);
 
+    const accessToken = isCurrentCredential(user.dexcom.accessToken)
+      ? decryptCredential(user.dexcom.accessToken)
+      : user.dexcom.accessToken;
+    if (!isCurrentCredential(user.dexcom.accessToken)) {
+      user.dexcom.accessToken = encryptCredential(accessToken);
+      if (user.dexcom.refreshToken && !isCurrentCredential(user.dexcom.refreshToken)) {
+        user.dexcom.refreshToken = encryptCredential(user.dexcom.refreshToken);
+      }
+      await user.save();
+    }
+
     // Fetch EGVs from Dexcom
     const egvResponse = await axios.get(`${DEXCOM_BASE}/v3/users/self/egvs`, {
       params: {
@@ -231,7 +260,7 @@ router.post('/sync', auth, async (req, res) => {
         endDate:   formatDate(endDate),
       },
       headers: {
-        Authorization: `Bearer ${user.dexcom.accessToken}`,
+        Authorization: `Bearer ${accessToken}`,
       },
       timeout: 15000, // 15-second timeout — prevents infinite spinner
     });
@@ -336,7 +365,8 @@ router.post('/disconnect', auth, async (req, res) => {
 router.post('/share-connect', auth, async (req, res) => {
   try {
     const { username, password, region = 'us' } = req.body;
-    if (!username || !password) {
+    if (typeof username !== 'string' || !username.trim() || username.length > 200 ||
+        typeof password !== 'string' || !password || password.length > 256) {
       return res.status(400).json({ message: 'Username and password are required' });
     }
     if (!['us', 'ous'].includes(region)) {
@@ -357,7 +387,7 @@ router.post('/share-connect', auth, async (req, res) => {
     }
 
     user.dexcomShare = {
-      username,
+      username: username.trim(),
       passwordEncrypted: encryptPassword(password),
       accountId,
       sessionId,

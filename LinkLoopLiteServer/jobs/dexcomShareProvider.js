@@ -12,7 +12,7 @@
  */
 
 const axios = require('axios');
-const bcrypt = require('bcryptjs');
+const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
 
 // Hardcoded Dexcom application ID (public, used by all third-party apps)
 const DEXCOM_APPLICATION_ID = 'd89443d2-327c-4a6f-89e5-496bbb0317db';
@@ -48,23 +48,17 @@ const TREND_ARROW_MAP = {
   'RATE OUT OF RANGE': '→',
 };
 
-// ── Encrypt / decrypt password for storage ────────────────────────
-// We use bcrypt hash for verification but store the raw password AES-encrypted
-// so we can re-authenticate against Dexcom when the session expires.
-// For simplicity we use a reversible XOR cipher keyed from JWT_SECRET.
-// In production, swap for crypto.createCipheriv with AES-256-GCM.
-
+// New credentials use authenticated AES-256-GCM encryption. The legacy XOR
+// decoder exists only so installed users can migrate without reconnecting.
 function encryptPassword(plaintext) {
-  const key = process.env.JWT_SECRET || 'linkloop-default-key';
-  let result = '';
-  for (let i = 0; i < plaintext.length; i++) {
-    result += String.fromCharCode(plaintext.charCodeAt(i) ^ key.charCodeAt(i % key.length));
-  }
-  return Buffer.from(result, 'binary').toString('base64');
+  return encryptCredential(plaintext);
 }
 
 function decryptPassword(encrypted) {
-  const key = process.env.JWT_SECRET || 'linkloop-default-key';
+  if (isCurrentCredential(encrypted)) return decryptCredential(encrypted);
+
+  const key = process.env.JWT_SECRET;
+  if (!key) throw new Error('JWT_SECRET is required to migrate a legacy Dexcom credential');
   const raw = Buffer.from(encrypted, 'base64').toString('binary');
   let result = '';
   for (let i = 0; i < raw.length; i++) {
@@ -178,6 +172,12 @@ async function syncUserViaShare(user, GlucoseReading) {
 
   const password = decryptPassword(user.dexcomShare.passwordEncrypted);
   const region   = user.dexcomShare.region || 'us';
+
+  // Transparent one-time migration from the legacy reversible format.
+  if (!isCurrentCredential(user.dexcomShare.passwordEncrypted)) {
+    user.dexcomShare.passwordEncrypted = encryptPassword(password);
+    await user.save();
+  }
 
   // ── Helper: full re-auth (both accountId + sessionId) ──────────
   // Called when the stored session is stale, e.g. after a sensor change,

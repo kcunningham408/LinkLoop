@@ -53,13 +53,46 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: '😊'
   },
+  // Base64 data URI for profile photo (client-resized to ≤200×200 JPEG before upload)
+  avatar: {
+    type: String,
+    default: null
+  },
+  // Warrior-authored emergency instructions, shown to circle members when an
+  // urgent alert escalates (e.g. "Call me first, spare kit in the nightstand").
+  responseProtocol: {
+    type: String,
+    default: null,
+    maxlength: 500
+  },
+  // Temporary sensor status — suppresses no-data alerts and tells members why
+  // readings have stopped (warmup, charging, no sensor). Expires at `until`.
+  sensorStatus: {
+    reason: { type: String, default: null, maxlength: 100 },
+    until: { type: Date, default: null }
+  },
+  // Weekly deterministic pattern insight (e.g. "Lows cluster Tue afternoons")
+  patternFlag: {
+    text: { type: String, default: null },
+    computedAt: { type: Date, default: null }
+  },
   settings: {
     lowThreshold: { type: Number, default: 70 },
     highThreshold: { type: Number, default: 180 },
     highAlertDelay: { type: Number, default: 0 },  // minutes glucose must stay above highThreshold before alerting (0 = immediate)
     shareRealTimeGlucose: { type: Boolean, default: true },
     lowAlerts: { type: Boolean, default: true },
-    highAlerts: { type: Boolean, default: true }
+    highAlerts: { type: Boolean, default: true },
+    // Display unit preference — values are always STORED in mg/dL
+    glucoseUnit: { type: String, enum: ['mgdl', 'mmol'], default: 'mgdl' },
+    // These were referenced by the app but missing from the schema, so
+    // Mongoose strict mode silently dropped them on save (toggles never persisted)
+    healthKitSync: { type: Boolean, default: false },
+    healthKitWriteBack: { type: Boolean, default: true },
+    liveActivity: { type: Boolean, default: false },
+    // Member "quiet confidence" mode — only critical/urgent alerts push;
+    // routine highs are summarized in the 7 AM overnight report instead
+    quietMode: { type: Boolean, default: false }
   },
   // Dexcom Individual Access API (OAuth) — official, ~3h data delay until approved
   dexcom: {
@@ -69,6 +102,10 @@ const userSchema = new mongoose.Schema({
     dexcomUserId: { type: String, default: null },
     connected: { type: Boolean, default: false },
     lastSync: { type: Date, default: null }
+  },
+  dexcomOAuth: {
+    stateHash: { type: String, default: null },
+    stateExpiry: { type: Date, default: null }
   },
   // Dexcom Share API — real-time, same feed as Follow app, uses username+password
   dexcomShare: {
@@ -97,6 +134,21 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // PushKit token for Apple Watch COMPLICATION pushes (apns-push-type: complication).
+  // Distinct from watchPushToken — registered by the watch app via PKPushRegistry.
+  watchComplicationToken: {
+    type: String,
+    default: null
+  },
+  // Daily complication push budget tracker — Apple grants ~50/day per device.
+  // `lastState` (in|low|high) lives on the WARRIOR doc for crossing detection;
+  // `day/count/lastPushAt` track the budget of THIS user's watch.
+  complicationPush: {
+    day: { type: String, default: null },        // YYYY-MM-DD (UTC)
+    count: { type: Number, default: 0 },
+    lastPushAt: { type: Date, default: null },
+    lastState: { type: String, default: null }
+  },
   // IANA timezone string (e.g. "America/Los_Angeles") — sent alongside push token
   timezone: {
     type: String,
@@ -110,6 +162,7 @@ const userSchema = new mongoose.Schema({
     newMessages:     { type: Boolean, default: true },  // 1-on-1 chat messages
     groupMessages:   { type: Boolean, default: true },  // group Care Circle messages
     dailyInsights:   { type: Boolean, default: true },  // 7 PM daily AI insight push
+    overnightReports:{ type: Boolean, default: true },  // 7 AM overnight summary push
   },
   // Last time the user opened the app / made an API call
   lastActive: {
@@ -125,6 +178,14 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  resetAttempts: {
+    type: Number,
+    default: 0
+  },
+  authTokenVersion: {
+    type: Number,
+    default: 0
+  },
   // Apple Watch pairing — 6-digit code the Watch enters to get a JWT
   watchPairCode: {
     type: String,
@@ -133,6 +194,10 @@ const userSchema = new mongoose.Schema({
   watchPairExpiry: {
     type: Date,
     default: null
+  },
+  watchPairAttempts: {
+    type: Number,
+    default: 0
   },
   createdAt: {
     type: Date,

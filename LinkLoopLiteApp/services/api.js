@@ -1,23 +1,41 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import API_URL from '../config/api';
 
-// Token management
+// Token management — stored in SecureStore (iOS Keychain / Android Keystore).
+// AsyncStorage is plaintext on disk, so the auth token no longer lives there.
+// keychainService 'linkloop' + AFTER_FIRST_UNLOCK lets the native Watch bridge
+// (WatchSessionManager.swift) read the token, including from background tasks.
+const SECURE_OPTS = {
+  keychainService: 'linkloop',
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+};
 let authToken = null;
 
 export const setToken = async (token) => {
   authToken = token;
-  await AsyncStorage.setItem('authToken', token);
+  await SecureStore.setItemAsync('authToken', token, SECURE_OPTS);
 };
 
 export const getToken = async () => {
   if (!authToken) {
-    authToken = await AsyncStorage.getItem('authToken');
+    authToken = await SecureStore.getItemAsync('authToken', SECURE_OPTS);
+    // One-time migration: older versions kept the token in AsyncStorage
+    if (!authToken) {
+      const legacy = await AsyncStorage.getItem('authToken');
+      if (legacy) {
+        authToken = legacy;
+        await SecureStore.setItemAsync('authToken', legacy, SECURE_OPTS);
+        await AsyncStorage.removeItem('authToken');
+      }
+    }
   }
   return authToken;
 };
 
 export const clearToken = async () => {
   authToken = null;
+  await SecureStore.deleteItemAsync('authToken', SECURE_OPTS).catch(() => {});
   await AsyncStorage.multiRemove(['authToken', 'cachedUser']);
 };
 
@@ -45,6 +63,10 @@ export const pingServer = async () => {
   }
 };
 
+// Callback set by AuthContext so apiRequest can trigger logout on expired JWT
+let _onAuthExpired = null;
+export const setOnAuthExpired = (callback) => { _onAuthExpired = callback; };
+
 // API request helper
 const apiRequest = async (endpoint, options = {}) => {
   const token = await getToken();
@@ -66,6 +88,11 @@ const apiRequest = async (endpoint, options = {}) => {
   const data = await response.json();
 
   if (!response.ok) {
+    // JWT expired or invalid — clear local auth and force re-login
+    if (response.status === 401 && !endpoint.startsWith('/auth/')) {
+      await clearToken();
+      if (_onAuthExpired) _onAuthExpired();
+    }
     throw new Error(data.message || 'API request failed');
   }
 
@@ -125,23 +152,16 @@ export const authAPI = {
   },
 
   forgotPassword: async (identifier) => {
-    const isPhone = /^\+?\d[\d\s\-()]{8,}$/.test(identifier.replace(/\s/g, ''));
-    const body = isPhone ? { phone: identifier } : { email: identifier };
     return apiRequest('/auth/forgot-password', {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify({ email: identifier.trim().toLowerCase() }),
     });
   },
 
   resetPassword: async (identifier, resetCode, newPassword) => {
-    const isPhone = /^\+?\d[\d\s\-()]{8,}$/.test(identifier.replace(/\s/g, ''));
-    const body = { resetCode, newPassword };
-    if (isPhone) body.phone = identifier;
-    else body.email = identifier;
-
     const data = await apiRequest('/auth/reset-password', {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify({ email: identifier.trim().toLowerCase(), resetCode, newPassword }),
     });
     if (data.token) {
       await setToken(data.token);
@@ -340,8 +360,30 @@ export const insightsAPI = {
   getWeeklyReport: async () => {
     return apiRequest('/insights/weekly-report');
   },
+  getLoopScore: async () => {
+    return apiRequest('/insights/loop-score');
+  },
   getGlucoseStory: async () => {
     return apiRequest('/insights/glucose-story');
+  },
+};
+
+// ============ TREATMENT EVENTS API ============
+
+export const eventsAPI = {
+  // type: 'carbs' | 'insulin' | 'exercise' | 'note'
+  log: async (type, value, note = '') => {
+    return apiRequest('/events', {
+      method: 'POST',
+      body: JSON.stringify({ type, value, note }),
+    });
+  },
+  getRecent: async (hours = 24, ownerId) => {
+    const q = ownerId ? `&ownerId=${ownerId}` : '';
+    return apiRequest(`/events?hours=${hours}${q}`);
+  },
+  remove: async (eventId) => {
+    return apiRequest(`/events/${eventId}`, { method: 'DELETE' });
   },
 };
 
@@ -379,6 +421,10 @@ export const chatAPI = {
 
   getGroupInfo: async () => {
     return apiRequest('/chat/group/info');
+  },
+
+  markRead: async (circleId) => {
+    return apiRequest(`/chat/${circleId}/read`, { method: 'POST' });
   },
 };
 
@@ -581,6 +627,21 @@ export const usersAPI = {
     return apiRequest('/users/me', {
       method: 'PUT',
       body: JSON.stringify({ pushPreferences: prefs }),
+    });
+  },
+  // Partial settings merge (server merges into user.settings)
+  updateSettings: async (settings) => {
+    return apiRequest('/users/me', {
+      method: 'PUT',
+      body: JSON.stringify({ settings }),
+    });
+  },
+  // Temporary sensor status (warmup, charging…) — suppresses no-data alerts
+  // and shows circle members why readings have stopped. minutes=0 clears it.
+  setSensorStatus: async (reason, minutes) => {
+    return apiRequest('/users/me/sensor-status', {
+      method: 'PUT',
+      body: JSON.stringify({ reason, minutes }),
     });
   },
 };

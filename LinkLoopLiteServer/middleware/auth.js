@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-module.exports = function(req, res, next) {
+module.exports = async function(req, res, next) {
   const authHeader = req.header('Authorization');
 
   if (!authHeader) {
@@ -17,6 +17,10 @@ module.exports = function(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.userId).select('authTokenVersion');
+    if (!user || (decoded.tokenVersion ?? 0) !== (user.authTokenVersion ?? 0)) {
+      return res.status(401).json({ message: 'Token is not valid' });
+    }
     req.user = decoded;
 
     // Touch lastActive (fire-and-forget, don't block the request)

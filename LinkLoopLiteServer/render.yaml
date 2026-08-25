@@ -9,5 +9,13 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
       - key: GROQ_API_KEY
         sync: false

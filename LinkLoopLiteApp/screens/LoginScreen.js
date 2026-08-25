@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
@@ -86,6 +87,10 @@ export default function LoginScreen() {
         Alert.alert('Error', 'Please fill in all fields');
         return;
       }
+      if (password.length < 10) {
+        Alert.alert('Error', 'Password must be at least 10 characters');
+        return;
+      }
       setIsLoading(true);
       try {
         await register(identifier, password, name, 'warrior');
@@ -101,6 +106,10 @@ export default function LoginScreen() {
       if (!inviteCode || !name || !identifier || !password) {
         haptic.error();
         Alert.alert('Error', 'Please fill in all fields');
+        return;
+      }
+      if (password.length < 10) {
+        Alert.alert('Error', 'Password must be at least 10 characters');
         return;
       }
       setIsLoading(true);
@@ -121,7 +130,7 @@ export default function LoginScreen() {
     } else if (mode === 'forgot') {
       if (!identifier) {
         haptic.error();
-        Alert.alert('Error', 'Please enter your email or phone number');
+        Alert.alert('Error', 'Please enter your email address');
         return;
       }
       setIsLoading(true);
@@ -129,7 +138,7 @@ export default function LoginScreen() {
         await authAPI.forgotPassword(identifier);
         setResetIdentifier(identifier);
         setMode('reset');
-        Alert.alert('Code Sent', 'Check your email for a 6-digit reset code. (In development, the code is returned in the response.)');
+        Alert.alert('Check Your Email', 'If an account exists, a 6-digit reset code was sent to its email address. It expires in 15 minutes.');
       } catch (err) {
         Alert.alert('Error', err.message || 'Could not send reset code');
       } finally {
@@ -141,17 +150,14 @@ export default function LoginScreen() {
         Alert.alert('Error', 'Please enter the reset code and a new password');
         return;
       }
-      if (newPassword.length < 6) {
-        Alert.alert('Error', 'Password must be at least 6 characters');
+      if (newPassword.length < 10) {
+        Alert.alert('Error', 'Password must be at least 10 characters');
         return;
       }
       setIsLoading(true);
       try {
         const data = await authAPI.resetPassword(resetIdentifier, resetCode.trim(), newPassword);
-        if (data.token) {
-          // Auto-login
-          await login(resetIdentifier, newPassword);
-        }
+        if (data.token) await checkAuth();
         Alert.alert('Success', 'Your password has been reset!');
       } catch (err) {
         Alert.alert('Reset Failed', err.message || 'Invalid code or something went wrong');
@@ -177,8 +183,15 @@ export default function LoginScreen() {
       <Text style={styles.tagline}>Real-time glucose sharing{'\n'}for T1D warriors and the people who care</Text>
 
       {/* Primary CTAs */}
-      <TouchableOpacity style={[styles.btnSignIn, { backgroundColor: accent }]} onPress={() => resetFields('login')}>
-        <Text style={styles.btnSignInText}>Sign In</Text>
+      <TouchableOpacity style={styles.btnSignIn} onPress={() => resetFields('login')}>
+        <LinearGradient
+          colors={[accent, accent + 'CC']}
+          style={styles.btnSignInGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        >
+          <Text style={styles.btnSignInText}>Sign In</Text>
+        </LinearGradient>
       </TouchableOpacity>
 
       <TouchableOpacity style={styles.btnJoinCircle} onPress={() => resetFields('join')}>
@@ -217,7 +230,7 @@ export default function LoginScreen() {
         <Text style={styles.formSubtitle}>Enter your invite code to get connected automatically</Text>
       )}
       {isForgot && (
-        <Text style={styles.formSubtitle}>Enter your email or phone and we'll send you a reset code</Text>
+        <Text style={styles.formSubtitle}>Enter your email and we'll send you a reset code</Text>
       )}
       {isReset && (
         <Text style={styles.formSubtitle}>Enter the 6-digit code and your new password</Text>
@@ -255,6 +268,8 @@ export default function LoginScreen() {
             value={name}
             onChangeText={setName}
             autoCapitalize="words"
+            autoComplete="name"
+            textContentType="name"
             returnKeyType="next"
             blurOnSubmit={false}
             onSubmitEditing={() => identifierRef.current?.focus()}
@@ -263,7 +278,7 @@ export default function LoginScreen() {
       )}
 
       {/* Email / Phone toggle — not shown on reset mode */}
-      {!isReset && (
+      {!isReset && !isForgot && (
         <View style={styles.methodToggle}>
           <TouchableOpacity
             style={[styles.methodTab, loginMethod === 'email' && [styles.methodTabActive, { backgroundColor: accent }]]}
@@ -282,15 +297,17 @@ export default function LoginScreen() {
 
       {!isReset && (
         <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>{loginMethod === 'email' ? 'Email' : 'Phone Number'}</Text>
+          <Text style={styles.inputLabel}>{isForgot ? 'Email' : loginMethod === 'email' ? 'Email' : 'Phone Number'}</Text>
           <TextInput
             ref={identifierRef}
             style={styles.input}
-            placeholder={loginMethod === 'email' ? 'your@email.com' : '(555) 123-4567'}
+            placeholder={isForgot || loginMethod === 'email' ? 'your@email.com' : '(555) 123-4567'}
             placeholderTextColor="#888"
             value={identifier}
             onChangeText={setIdentifier}
-            keyboardType={loginMethod === 'email' ? 'email-address' : 'phone-pad'}
+            keyboardType={isForgot || loginMethod === 'email' ? 'email-address' : 'phone-pad'}
+            autoComplete={isForgot || loginMethod === 'email' ? 'email' : 'tel'}
+            textContentType={isForgot || loginMethod === 'email' ? 'emailAddress' : 'telephoneNumber'}
             autoCapitalize="none"
             returnKeyType={isForgot ? 'go' : 'next'}
             blurOnSubmit={isForgot}
@@ -312,6 +329,8 @@ export default function LoginScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
+              textContentType="password"
+              autoComplete="password"
               returnKeyType="go"
               onSubmitEditing={handleSubmit}
             />
@@ -319,7 +338,7 @@ export default function LoginScreen() {
               <Text style={styles.eyeBtnText}>{showPassword ? 'Hide' : 'Show'}</Text>
             </TouchableOpacity>
           </View>
-          {!isLogin && <Text style={styles.hint}>At least 6 characters</Text>}
+          {!isLogin && <Text style={styles.hint}>At least 10 characters</Text>}
         </View>
       )}
 
@@ -336,6 +355,7 @@ export default function LoginScreen() {
               value={resetCode}
               onChangeText={setResetCode}
               keyboardType="number-pad"
+              textContentType="oneTimeCode"
               maxLength={6}
               returnKeyType="next"
               blurOnSubmit={false}
@@ -353,6 +373,8 @@ export default function LoginScreen() {
                 value={newPassword}
                 onChangeText={setNewPassword}
                 secureTextEntry={!showPassword}
+                textContentType="newPassword"
+                autoComplete="password"
                 returnKeyType="go"
                 onSubmitEditing={handleSubmit}
               />
@@ -360,7 +382,7 @@ export default function LoginScreen() {
                 <Text style={styles.eyeBtnText}>{showPassword ? 'Hide' : 'Show'}</Text>
               </TouchableOpacity>
             </View>
-            <Text style={styles.hint}>At least 6 characters</Text>
+            <Text style={styles.hint}>At least 10 characters</Text>
           </View>
         </>
       )}
@@ -369,19 +391,25 @@ export default function LoginScreen() {
       <TouchableOpacity
         style={[
           styles.submitBtn,
-          { backgroundColor: accent },
           isJoin && styles.submitBtnGreen,
         ]}
         onPress={handleSubmit}
         disabled={isLoading}
       >
-        {isLoading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.submitBtnText}>
-            {isLogin ? 'Sign In' : isRegister ? 'Create Account' : isForgot ? 'Send Reset Code' : isReset ? 'Reset Password' : 'Join Circle'}
-          </Text>
-        )}
+        <LinearGradient
+          colors={isJoin ? ['#00D4AA', '#00B895'] : [accent, accent + 'CC']}
+          style={styles.submitBtnGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        >
+          {isLoading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.submitBtnText}>
+              {isLogin ? 'Sign In' : isRegister ? 'Create Account' : isForgot ? 'Send Reset Code' : isReset ? 'Reset Password' : 'Join Circle'}
+            </Text>
+          )}
+        </LinearGradient>
       </TouchableOpacity>
 
       {/* Sign up / sign in crosslinks */}
@@ -418,8 +446,8 @@ export default function LoginScreen() {
     >
       <StatusBar barStyle="light-content" />
       <BloomBackground
-        accent={isJoin ? '#34C759' : accent}
-        secondary={isJoin ? '#4A90D9' : '#34C759'}
+        accent={isJoin ? '#00D4AA' : accent}
+        secondary={isJoin ? '#4A90D9' : '#00D4AA'}
         variant="login"
         style={styles.gradient}
         contentStyle={styles.gradient}
@@ -478,7 +506,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     paddingTop: 30,
     alignItems: 'center',
-    backgroundColor: 'rgba(10,10,20,0.45)',
+    backgroundColor: '#0F1F40',
     borderRadius: 28,
     marginHorizontal: 10,
     paddingBottom: 36,
@@ -501,11 +529,14 @@ const styles = StyleSheet.create({
 
   btnSignIn: {
     width: '100%',
-    backgroundColor: '#4A90D9',
     borderRadius: 14,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  btnSignInGradient: {
     paddingVertical: 18,
     alignItems: 'center',
-    marginBottom: 14,
+    borderRadius: 14,
   },
   btnSignInText: { color: '#fff', fontSize: 17, fontWeight: TYPE.bold },
 
@@ -516,10 +547,10 @@ const styles = StyleSheet.create({
     paddingVertical: 17,
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: '#34C759',
+    borderColor: '#00D4AA',
     marginBottom: 32,
   },
-  btnJoinCircleText: { color: '#34C759', fontSize: 17, fontWeight: TYPE.bold },
+  btnJoinCircleText: { color: '#00D4AA', fontSize: 17, fontWeight: TYPE.bold },
 
   signUpLink: { paddingVertical: 8 },
   signUpLinkText: { color: 'rgba(255,255,255,0.70)', fontSize: TYPE.md, textAlign: 'center' },
@@ -542,7 +573,7 @@ const styles = StyleSheet.create({
 
   methodToggle: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderRadius: 10,
     padding: 3,
     marginBottom: 20,
@@ -570,8 +601,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: 8,
     fontWeight: TYPE.extrabold,
-    color: '#34C759',
-    borderColor: '#34C759',
+    color: '#00D4AA',
+    borderColor: '#00D4AA',
     borderWidth: 2,
   },
   passwordRow: {
@@ -588,14 +619,17 @@ const styles = StyleSheet.create({
   hint: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)', marginTop: 6 },
 
   submitBtn: {
-    backgroundColor: '#4A90D9',
     borderRadius: 14,
-    padding: 18,
-    alignItems: 'center',
+    overflow: 'hidden',
     marginTop: 6,
     marginBottom: 4,
   },
-  submitBtnGreen: { backgroundColor: '#34C759' },
+  submitBtnGreen: {},
+  submitBtnGradient: {
+    padding: 18,
+    alignItems: 'center',
+    borderRadius: 14,
+  },
   submitBtnText: { color: '#fff', fontSize: 17, fontWeight: TYPE.bold },
 
   crossLink: { paddingTop: 20, alignItems: 'center' },

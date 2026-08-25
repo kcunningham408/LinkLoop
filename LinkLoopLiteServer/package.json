@@ -9,16 +9,19 @@
     "seed:demo": "node seedDemoUser.js"
   },
   "dependencies": {
-    "axios": "^1.13.5",
+    "axios": "^1.19.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "expo-server-sdk": "^6.0.0",
-    "express": "^4.18.2",
+    "express": "^4.22.2",
+    "express-rate-limit": "^8.6.2",
     "groq-sdk": "^0.37.0",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.0.3",
-    "node-cron": "^4.2.1"
+    "mongoose": "^8.24.4",
+    "node-cron": "^4.2.1",
+    "xss": "^1.0.15"
   },
   "devDependencies": {
     "nodemon": "^3.0.2"

@@ -9,6 +9,8 @@ const User   = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
 const { syncUserViaShare } = require('./dexcomShareProvider');
 const { checkGlucoseAlert } = require('./alertChecker');
+const { sendComplicationUpdate } = require('../services/complicationPush');
+const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
 
 const DEXCOM_CLIENT_ID     = process.env.DEXCOM_CLIENT_ID;
 const DEXCOM_CLIENT_SECRET = process.env.DEXCOM_CLIENT_SECRET;
@@ -65,15 +67,17 @@ async function refreshTokenIfNeeded(user) {
       new URLSearchParams({
         client_id:     DEXCOM_CLIENT_ID,
         client_secret: DEXCOM_CLIENT_SECRET,
-        refresh_token: user.dexcom.refreshToken,
+        refresh_token: isCurrentCredential(user.dexcom.refreshToken)
+          ? decryptCredential(user.dexcom.refreshToken)
+          : user.dexcom.refreshToken,
         grant_type:    'refresh_token',
       }).toString(),
       { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
     );
 
     const { access_token, refresh_token, expires_in } = response.data;
-    user.dexcom.accessToken  = access_token;
-    user.dexcom.refreshToken = refresh_token;
+    user.dexcom.accessToken  = encryptCredential(access_token);
+    user.dexcom.refreshToken = encryptCredential(refresh_token);
     user.dexcom.tokenExpiry  = new Date(Date.now() + expires_in * 1000);
     await user.save();
     return true;
@@ -101,6 +105,9 @@ async function syncUser(user) {
             checkGlucoseAlert(user._id, result.latestValue).catch(err =>
               console.error(`[DexcomShare] Alert check failed for user ${user._id}:`, err.message));
           }
+          // Push fresh value to watch complications (budget-aware)
+          sendComplicationUpdate(user._id).catch(err =>
+            console.error(`[DexcomShare] Complication push failed for user ${user._id}:`, err.message));
         }
         return; // Share succeeded — skip Individual Access API
       }
@@ -142,9 +149,21 @@ async function syncUser(user) {
     const endStr   = formatDate(endDate);
     console.log(`[DexcomSync] user ${user._id} querying ${startStr} → ${endStr}`);
 
+    const accessToken = isCurrentCredential(user.dexcom.accessToken)
+      ? decryptCredential(user.dexcom.accessToken)
+      : user.dexcom.accessToken;
+    if (!isCurrentCredential(user.dexcom.accessToken)) {
+      user.dexcom.accessToken = encryptCredential(accessToken);
+      if (user.dexcom.refreshToken && !isCurrentCredential(user.dexcom.refreshToken)) {
+        user.dexcom.refreshToken = encryptCredential(user.dexcom.refreshToken);
+      }
+      await user.save();
+    }
+
     const egvResponse = await axios.get(`${DEXCOM_BASE}/v3/users/self/egvs`, {
       params: { startDate: startStr, endDate: endStr },
-      headers: { Authorization: `Bearer ${user.dexcom.accessToken}` },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
     });
 
     const records = egvResponse.data?.records || [];
@@ -192,6 +211,9 @@ async function syncUser(user) {
       const latest = newReadings.reduce((a, b) => (new Date(a.timestamp) > new Date(b.timestamp) ? a : b));
       checkGlucoseAlert(user._id, latest.value).catch(err =>
         console.error(`[DexcomSync] Alert check failed for user ${user._id}:`, err.message));
+      // Push fresh value to watch complications (budget-aware)
+      sendComplicationUpdate(user._id).catch(err =>
+        console.error(`[DexcomSync] Complication push failed for user ${user._id}:`, err.message));
     }
 
     user.dexcom.lastSync = endDate;

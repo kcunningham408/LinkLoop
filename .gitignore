@@ -8,7 +8,7 @@ Thumbs.db
 
 # Env files (secrets)
 .env
-.env.example
+!.env.example
 
 # Dependencies
 node_modules/
@@ -16,6 +16,12 @@ node_modules/
 # Expo build artifacts
 LinkLoopLiteApp/dist/
 LinkLoopLiteApp/.expo/
+LinkLoopLiteApp/archive-output/
+
+# Install packages and local release archives
+*.ipa
+*.aab
+builds/
 
 # Build
 *.tgz

@@ -13,7 +13,6 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const { startDexcomSyncJob } = require('./jobs/dexcomSync');
 const { startDailyJobs } = require('./jobs/dailyJobs');
-const { startAlertJobs } = require('./jobs/alertChecker');
 
 const app = express();
 
@@ -64,7 +63,6 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/linkloop'
     }
     startDexcomSyncJob();
     startDailyJobs();
-    startAlertJobs();
   })
   .catch(err => console.error('❌ MongoDB connection error:', err));
 

@@ -6,7 +6,7 @@ async function sendEmailCode(email, code) {
   const from = process.env.RESEND_FROM_EMAIL || process.env.RESET_FROM_EMAIL;
   if (!process.env.RESEND_API_KEY || !from) return false;
 
-  await axios.post('https://api.resend.com/emails', {
+  const response = await axios.post('https://api.resend.com/emails', {
     from,
     to: [email],
     subject: 'Your LinkLoop password reset code',
@@ -23,6 +23,7 @@ async function sendEmailCode(email, code) {
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
     timeout: 10000,
   });
+  console.log(`[PasswordReset] Resend accepted delivery${response.data?.id ? ` (id ${response.data.id})` : ''}`);
   return true;
 }
 

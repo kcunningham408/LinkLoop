@@ -192,6 +192,7 @@ router.post('/forgot-password', resetLimiter, async (req, res) => {
 
     if (!user) {
       // Don't reveal if account exists — always return success
+      console.log('[PasswordReset] Request completed without a matching email account');
       return res.json({ message: 'If an account exists, a reset code has been sent.' });
     }
 

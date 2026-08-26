@@ -1,4 +1,6 @@
 const express = require('express');
+const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const auth = require('../middleware/auth');
 const User = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
@@ -9,8 +11,20 @@ const MoodEntry = require('../models/MoodEntry');
 const Supply = require('../models/Supply');
 const Achievement = require('../models/Achievement');
 const { isPlainObject, pickBooleanFields } = require('../utils/validation');
+const { deliverEmailVerificationCode } = require('../services/passwordResetDelivery');
 
 const router = express.Router();
+const emailCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many email verification attempts. Please wait and try again.' },
+});
+const normalizeEmail = value => String(value || '').trim().toLowerCase();
+const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+const hashEmailCode = code => crypto.createHmac('sha256', process.env.JWT_SECRET)
+  .update(`email-verification:${code}`).digest('hex');
 
 // @route   GET /api/users/me
 router.get('/me', auth, async (req, res) => {
@@ -142,6 +156,84 @@ router.put('/me', auth, async (req, res) => {
     });
   } catch (err) {
     console.error('Update user error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// Phone-created accounts must verify an email before using the rest of the app.
+router.post('/me/email/request', auth, emailCodeLimiter, async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid email address' });
+
+    const user = await User.findById(req.user.userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.email) return res.status(409).json({ message: 'This account already has an email address' });
+    if (await User.exists({ email, _id: { $ne: user._id } })) {
+      return res.status(409).json({ message: 'That email is already connected to another account' });
+    }
+
+    const code = crypto.randomInt(100000, 1000000).toString();
+    user.pendingEmail = email;
+    user.emailVerificationToken = hashEmailCode(code);
+    user.emailVerificationExpiry = new Date(Date.now() + 15 * 60 * 1000);
+    user.emailVerificationAttempts = 0;
+    await user.save();
+
+    try {
+      const delivered = await deliverEmailVerificationCode(email, code);
+      if (!delivered) throw new Error('Email delivery is not configured');
+    } catch (err) {
+      user.pendingEmail = null;
+      user.emailVerificationToken = null;
+      user.emailVerificationExpiry = null;
+      await user.save();
+      console.error('[EmailVerification] Delivery failed:', err.response?.data || err.message);
+      return res.status(503).json({ message: 'Could not send the verification email. Please try again.' });
+    }
+
+    res.json({ message: 'Verification code sent' });
+  } catch (err) {
+    console.error('[EmailVerification] Request failed:', err.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.post('/me/email/confirm', auth, emailCodeLimiter, async (req, res) => {
+  try {
+    const code = String(req.body.code || '').trim();
+    const user = await User.findById(req.user.userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.email) return res.json({ message: 'Email already verified', email: user.email });
+
+    const invalid = !/^\d{6}$/.test(code) || !user.emailVerificationToken ||
+      user.emailVerificationToken !== hashEmailCode(code);
+    if (invalid) {
+      user.emailVerificationAttempts = (user.emailVerificationAttempts || 0) + 1;
+      if (user.emailVerificationAttempts >= 5) {
+        user.emailVerificationToken = null;
+        user.emailVerificationExpiry = null;
+      }
+      await user.save();
+      return res.status(400).json({ message: 'Invalid verification code' });
+    }
+    if (!user.emailVerificationExpiry || user.emailVerificationExpiry < new Date()) {
+      return res.status(400).json({ message: 'Verification code expired. Request a new one.' });
+    }
+    if (!user.pendingEmail || await User.exists({ email: user.pendingEmail, _id: { $ne: user._id } })) {
+      return res.status(409).json({ message: 'That email is no longer available' });
+    }
+
+    user.email = user.pendingEmail;
+    user.pendingEmail = null;
+    user.emailVerificationToken = null;
+    user.emailVerificationExpiry = null;
+    user.emailVerificationAttempts = 0;
+    await user.save();
+    res.json({ message: 'Email verified', email: user.email });
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ message: 'That email is already connected to another account' });
+    console.error('[EmailVerification] Confirmation failed:', err.message);
     res.status(500).json({ message: 'Server error' });
   }
 });

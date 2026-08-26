@@ -197,6 +197,16 @@ export const userAPI = {
     return data;
   },
 
+  requestEmailVerification: async (email) => apiRequest('/users/me/email/request', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  }),
+
+  confirmEmailVerification: async (code) => apiRequest('/users/me/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ code: code.trim() }),
+  }),
+
   deleteAccount: async () => {
     return apiRequest('/users/me', {
       method: 'DELETE',

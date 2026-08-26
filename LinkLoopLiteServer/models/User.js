@@ -15,6 +15,10 @@ const userSchema = new mongoose.Schema({
     sparse: true,
     trim: true
   },
+  pendingEmail: { type: String, lowercase: true, trim: true, default: null },
+  emailVerificationToken: { type: String, default: null },
+  emailVerificationExpiry: { type: Date, default: null },
+  emailVerificationAttempts: { type: Number, default: 0 },
   password: {
     type: String,
     required: true,

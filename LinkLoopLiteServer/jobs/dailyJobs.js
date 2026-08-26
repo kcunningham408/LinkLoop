@@ -8,6 +8,7 @@
 
 const cron = require('node-cron');
 const Groq = require('groq-sdk');
+const { GROQ_MODEL } = require('../config/ai');
 const User = require('../models/User');
 const Supply = require('../models/Supply');
 const GlucoseReading = require('../models/GlucoseReading');
@@ -209,9 +210,10 @@ Return ONLY the notification text, nothing else.`;
             { role: 'system', content: 'You write ultra-short push notification text (1 sentence) for a glucose wellness app. Never give medical advice. Just a warm, data-informed evening recap.' },
             { role: 'user', content: prompt },
           ],
-          model: 'llama-3.3-70b-versatile',
+          model: GROQ_MODEL,
           temperature: 0.7,
-          max_tokens: 80,
+          max_completion_tokens: 150,
+          reasoning_effort: 'low',
         });
 
         let insightText = completion.choices[0]?.message?.content?.trim();

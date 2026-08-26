@@ -5,6 +5,7 @@ const MoodEntry = require('../models/MoodEntry');
 const User = require('../models/User');
 const CareCircle = require('../models/CareCircle');
 const Groq = require('groq-sdk');
+const { GROQ_MODEL } = require('../config/ai');
 
 const router = express.Router();
 
@@ -492,9 +493,10 @@ RULES: One flowing sentence. No lists. No medical advice. Highlight the most not
         { role: 'system', content: 'You write exactly ONE sentence glucose summaries (under 20 words). No advice. No lists. Just observe the most notable pattern and keep it positive.' },
         { role: 'user', content: prompt }
       ],
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_MODEL,
       temperature: 0.8,
-      max_tokens: 50,
+      max_completion_tokens: 100,
+      reasoning_effort: 'low',
     });
 
     // Hard-limit: trim to 2 sentences max
@@ -587,9 +589,10 @@ Return the JSON array now:`;
         { role: 'system', content: 'You are a glucose journal data analyst for a personal wellness app. You return ONLY valid JSON arrays of pattern observations. No medical advice. No action recommendations. Just observations.' },
         { role: 'user', content: prompt }
       ],
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_MODEL,
       temperature: 0.4,
-      max_tokens: 350,
+      max_completion_tokens: 450,
+      reasoning_effort: 'low',
     });
 
     let raw = chatCompletion.choices[0]?.message?.content || '[]';
@@ -702,9 +705,10 @@ Return ONLY the quote, nothing else.`;
         { role: 'system', content: 'You write very short motivational one-liners (under 15 words) for people with Type 1 Diabetes. One sentence max. Never mention apps or tracking. No medical advice.' },
         { role: 'user', content: prompt }
       ],
-      model: 'llama-3.3-70b-versatile',
+      model: GROQ_MODEL,
       temperature: 1.0,
-      max_tokens: 50,
+      max_completion_tokens: 100,
+      reasoning_effort: 'low',
     });
 
     const message = chatCompletion.choices[0]?.message?.content?.trim() || 
@@ -907,9 +911,10 @@ You can answer questions like:
     const chatCompletion = await Promise.race([
       groq.chat.completions.create({
         messages,
-        model: 'llama-3.3-70b-versatile',
+        model: GROQ_MODEL,
         temperature: 0.7,
-        max_tokens: 200,
+        max_completion_tokens: 300,
+        reasoning_effort: 'low',
       }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Groq timeout')), 20000))
     ]);
@@ -933,9 +938,9 @@ You can answer questions like:
     });
   } catch (err) {
     console.error('Ask Loop error:', err?.message || err, err?.status || '', err?.error?.message || '');
-    res.json({
-      answer: "I'm having a moment — try asking again in a sec! 🧠",
-      context: null
+    res.status(503).json({
+      message: 'Ask Loop is temporarily unavailable. Please try again.',
+      code: 'AI_PROVIDER_ERROR'
     });
   }
 });
@@ -1044,9 +1049,10 @@ RULES:
             { role: 'system', content: 'You write short, warm weekly recap narratives for a glucose wellness journal app. Never give medical advice. Celebrate wins and encourage through tough weeks.' },
             { role: 'user', content: prompt }
           ],
-          model: 'llama-3.3-70b-versatile',
+          model: GROQ_MODEL,
           temperature: 0.7,
-          max_tokens: 130,
+          max_completion_tokens: 200,
+          reasoning_effort: 'low',
         });
         aiNarrative = completion.choices[0]?.message?.content?.trim() || null;
       } catch (aiErr) {
@@ -1246,9 +1252,10 @@ RULES:
             { role: 'system', content: 'You write short narrative story sentences about glucose data blocks. Return only valid JSON arrays. Never give medical advice.' },
             { role: 'user', content: prompt }
           ],
-          model: 'llama-3.3-70b-versatile',
+          model: GROQ_MODEL,
           temperature: 0.6,
-          max_tokens: 200,
+          max_completion_tokens: 300,
+          reasoning_effort: 'low',
         });
 
         let raw = completion.choices[0]?.message?.content || '[]';

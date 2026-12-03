@@ -97,6 +97,11 @@ router.get('/', auth, async (req, res) => {
     const query = { $or: [ownAlertQuery, notifiedAlertQuery] };
     if (status === 'active') {
       query.status = { $in: ['active', 'acknowledged'] };
+      // Never hand back a past-expiry alert in the active list. The
+      // /active count endpoint already filtered this way; the list did
+      // not, so an expired alert could banner the home page. A missing
+      // expiresAt (legacy rows) still counts as current.
+      query.$and = [{ $or: [{ expiresAt: { $gte: new Date() } }, { expiresAt: null }] }];
     } else if (status !== 'all') {
       query.status = status;
     }
@@ -108,7 +113,7 @@ router.get('/', auth, async (req, res) => {
     // Mark expired alerts
     const now = new Date();
     for (const alert of alerts) {
-      if (alert.status === 'active' && alert.expiresAt && alert.expiresAt < now) {
+      if ((alert.status === 'active' || alert.status === 'acknowledged') && alert.expiresAt && alert.expiresAt < now) {
         alert.status = 'expired';
         await alert.save();
       }

@@ -297,6 +297,32 @@ function isEscalationSuppressed(opts) {
 }
 
 /** Trimmed responseProtocol snippet for escalation pushes ('' if unset). */
+/**
+ * Glucose-state alert types that describe a condition, not an event.
+ * Only these can auto-clear on recovery. Predicted and rapid-change
+ * alerts describe a trend (a predicted_low fires while the value is
+ * still in range), and no_data is a feed problem; those retire by
+ * expiry, never by this check.
+ */
+const STATE_LOW_TYPES = ['low', 'urgent_low'];
+const STATE_HIGH_TYPES = ['high', 'urgent_high'];
+
+/**
+ * Recovery check for an open glucose-state alert: has the current
+ * reading cleared the condition that fired it? A low-family alert
+ * clears when the value is back at or above the warrior's low
+ * threshold; a high-family alert clears when the value is back at or
+ * below the high threshold. The thresholds are the warrior's own
+ * settings, the same ones classifyGlucoseAlert fired on.
+ */
+function alertConditionCleared(alertType, glucoseValue, low, high) {
+  const value = Number(glucoseValue);
+  if (!Number.isFinite(value)) return false;
+  if (STATE_LOW_TYPES.includes(alertType)) return value >= low;
+  if (STATE_HIGH_TYPES.includes(alertType)) return value <= high;
+  return false;
+}
+
 function responseProtocolSnippet(responseProtocol, maxLen = 120) {
   if (typeof responseProtocol !== 'string') return '';
   const limit = Number.isFinite(maxLen) && maxLen > 0 ? Math.floor(maxLen) : 120;
@@ -316,6 +342,9 @@ module.exports = {
   PREDICT_HORIZON_MIN,
   PREDICT_MIN_SLOPE,
   classifyGlucoseAlert,
+  STATE_LOW_TYPES,
+  STATE_HIGH_TYPES,
+  alertConditionCleared,
   isWithinAntiSpamWindow,
   escalationDueAt,
   shouldEscalate,

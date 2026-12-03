@@ -300,3 +300,62 @@ describe('checkNoDataAlerts — the 45-minute watchdog', () => {
     assert.equal(state.savedAlerts.length, 0);
   });
 });
+
+describe('checkGlucoseAlert — recovery sweep retires cleared alerts', () => {
+  const staleLow = (over = {}) => new FakeAlert({
+    userId: 'user-1',
+    type: 'low',
+    status: 'acknowledged',
+    glucoseValue: 55,
+    createdAt: new Date(NOW - 60 * MIN),
+    readingTimestamp: new Date(NOW - 60 * MIN),
+    escalation: { level: 2, nextEscalationAt: new Date(NOW + 10 * MIN), history: [] },
+    acknowledgments: [{ userId: 'dad', userName: 'Kevin' }],
+    ...over,
+  });
+
+  test('an in-range reading resolves an acknowledged low alert (the 293 case)', async () => {
+    const stale = staleLow();
+    state.dueAlerts = [stale];
+    const made = await checkGlucoseAlert('user-1', 150); // in range
+    assert.equal(made, null);
+    assert.equal(stale.status, 'resolved');
+    assert.equal(stale.resolvedBy, 'auto_recovered');
+    assert.ok(stale.resolvedAt instanceof Date);
+    assert.equal(stale.escalation.nextEscalationAt, null);
+  });
+
+  test('a high reading also clears the low alert (her actual 293 reading)', async () => {
+    const stale = staleLow();
+    state.dueAlerts = [stale];
+    await checkGlucoseAlert('user-1', 293);
+    assert.equal(stale.status, 'resolved');
+    assert.equal(stale.resolvedBy, 'auto_recovered');
+  });
+
+  test('a still-low reading leaves the low alert open', async () => {
+    const stale = staleLow();
+    state.dueAlerts = [stale];
+    const made = await checkGlucoseAlert('user-1', 60);
+    assert.equal(made.type, 'low');
+    assert.equal(stale.status, 'acknowledged');
+    assert.equal(stale.resolvedBy, undefined);
+  });
+
+  test('a recovered reading resolves an open high alert, and only then', async () => {
+    const staleHigh = staleLow({ type: 'high', glucoseValue: 280 });
+    state.dueAlerts = [staleHigh];
+    await checkGlucoseAlert('user-1', 260); // still above her 250 high threshold
+    assert.equal(staleHigh.status, 'acknowledged');
+    await checkGlucoseAlert('user-1', 200); // back below it
+    assert.equal(staleHigh.status, 'resolved');
+    assert.equal(staleHigh.resolvedBy, 'auto_recovered');
+  });
+
+  test('trend alerts are left for expiry, not the recovery sweep', async () => {
+    const predicted = staleLow({ type: 'predicted_low', glucoseValue: 95 });
+    state.dueAlerts = [predicted];
+    await checkGlucoseAlert('user-1', 150);
+    assert.equal(predicted.status, 'acknowledged');
+  });
+});

@@ -118,6 +118,13 @@ const alertSchema = new mongoose.Schema({
   resolvedAt: {
     type: Date,
     default: null
+  },
+  // Who or what resolved the alert: a user name for manual resolves,
+  // 'auto_recovered' when the alert engine retired it because a newer
+  // reading showed the condition had cleared.
+  resolvedBy: {
+    type: String,
+    default: null
   }
 });
 

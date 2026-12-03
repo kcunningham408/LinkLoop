@@ -33,6 +33,7 @@ const {
   PREDICT_WINDOW_MS,
   PREDICT_HORIZON_MIN,
   classifyGlucoseAlert,
+  alertConditionCleared,
   computeProjection,
   escalationDueAt,
   shouldEscalate,
@@ -233,6 +234,31 @@ async function checkGlucoseAlert(userId, glucoseValue) {
     const userName = user.name || 'User';
     const low  = user.settings?.lowThreshold  || ALERT_THRESHOLDS.low;
     const high = user.settings?.highThreshold || ALERT_THRESHOLDS.high;
+
+    // Retire open glucose-state alerts this reading has cleared: the
+    // low alert from earlier must not still be sitting on the home
+    // page once she is back at 293. Until now nothing retired a
+    // recovered alert except manual resolve and a 2-hour expiry the
+    // list endpoint only applied to unacknowledged alerts, so an
+    // acknowledged low bannered Today indefinitely. Quiet on purpose:
+    // no push and no timeline message; the alert stays in history as
+    // resolved, with the time it cleared. Best-effort: a failure here
+    // never blocks alert creation.
+    try {
+      const open = await Alert.find({
+        userId,
+        status: { $in: ['active', 'acknowledged'] },
+        type: { $in: ['low', 'urgent_low', 'high', 'urgent_high'] },
+      });
+      for (const stale of open) {
+        if (!alertConditionCleared(stale.type, glucoseValue, low, high)) continue;
+        stale.status = 'resolved';
+        stale.resolvedAt = new Date();
+        stale.resolvedBy = 'auto_recovered';
+        if (stale.escalation) stale.escalation.nextEscalationAt = null;
+        await stale.save();
+      }
+    } catch (e) { /* recovery sweep is best-effort */ }
 
     // Determine alert type (threshold classification lives in alertLogic.js)
     let alertType = classifyGlucoseAlert(glucoseValue, low, high);

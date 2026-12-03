@@ -162,3 +162,44 @@ describe('computeProjection — predictive threshold crossing', () => {
     assert.equal(logic.computeProjection(readings([110, 104, 98, 92, 86]), 65, 70, 'down'), null);
   });
 });
+
+describe('alertConditionCleared — recovery check for open state alerts', () => {
+  test('a low alert clears once the value is back at or above the low threshold', () => {
+    assert.equal(logic.alertConditionCleared('low', 69, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('low', 70, 70, 250), true);
+    assert.equal(logic.alertConditionCleared('low', 293, 70, 250), true);
+  });
+
+  test('an urgent_low alert clears at the low threshold, not merely above the urgent line', () => {
+    assert.equal(logic.alertConditionCleared('urgent_low', 60, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('urgent_low', 72, 70, 250), true);
+  });
+
+  test('a high alert clears once the value is back at or below the high threshold', () => {
+    assert.equal(logic.alertConditionCleared('high', 251, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('high', 250, 70, 250), true);
+    assert.equal(logic.alertConditionCleared('urgent_high', 240, 70, 250), true);
+    assert.equal(logic.alertConditionCleared('urgent_high', 320, 70, 250), false);
+  });
+
+  test('trend and event alerts never auto-clear on a single reading', () => {
+    assert.equal(logic.alertConditionCleared('predicted_low', 150, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('predicted_high', 150, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('rapid_drop', 150, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('rapid_rise', 150, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('no_data', 150, 70, 250), false);
+  });
+
+  test('a missing or non-numeric value clears nothing', () => {
+    assert.equal(logic.alertConditionCleared('low', null, 70, 250), false);
+    assert.equal(logic.alertConditionCleared('low', '', 70, 250), false);
+    assert.equal(logic.alertConditionCleared('low', NaN, 70, 250), false);
+  });
+
+  test('the warrior thresholds are the ones honored', () => {
+    assert.equal(logic.alertConditionCleared('low', 75, 80, 200), false);
+    assert.equal(logic.alertConditionCleared('low', 85, 80, 200), true);
+    assert.equal(logic.alertConditionCleared('high', 210, 80, 200), false);
+    assert.equal(logic.alertConditionCleared('high', 190, 80, 200), true);
+  });
+});

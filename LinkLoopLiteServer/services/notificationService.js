@@ -100,10 +100,20 @@ async function sendGlucosePushNotification(userId, glucoseValue, trend, timestam
         type: 'glucose_update'
       };
 
-      const pushPromise = sendAPNsPush(member.watchPushToken, payload);
+      const pushPromise = sendAPNsPush(member.watchPushToken, payload).then(async (result) => {
+        // APNs receipt equivalent (audit P2-12): a 410 / Unregistered /
+        // BadDeviceToken response means this watch token is permanently
+        // gone — clear it from the owning user. Counts/ids only in logs.
+        if (result && result.badToken) {
+          await User.findByIdAndUpdate(member._id, { watchPushToken: null });
+          console.log(`[Push] Cleared invalid watch token for member ${member._id}`);
+        }
+        return result;
+      });
       pushPromises.push(pushPromise);
       
-      console.log(`[Push] Sending glucose push to member ${member._id} (${member.name}): ${glucoseValue} ${trendArrow}`);
+      // Do not log glucose values or member names — server logs are not a health record.
+      console.log(`[Push] Sending glucose push to member ${member._id}`);
     }
 
     await Promise.allSettled(pushPromises);
@@ -131,19 +141,22 @@ async function sendAPNsPush(deviceToken, payload) {
       }
     );
     console.log(`[APNs] Push sent successfully`);
-    return response.data;
+    return { ok: true, badToken: false, data: response.data };
   } catch (err) {
     if (err.response) {
       console.error(`[APNs] Push failed (${err.response.status}):`, err.response.data);
-    } else {
-      console.error(`[APNs] Push failed:`, err.message);
+      const reason = err.response.data?.reason;
+      const badToken = err.response.status === 410 ||
+        ['BadDeviceToken', 'Unregistered', 'ExpiredToken', 'DeviceTokenNotForTopic'].includes(reason);
+      return { ok: false, badToken };
     }
-    return null;
+    console.error(`[APNs] Push failed:`, err.message);
+    return { ok: false, badToken: false };
   }
 }
 
 function getTrendArrow(trend) {
-  switch ((trend || '').toLowerCase()) {
+  switch (String(trend || '').toLowerCase()) {
     case 'rising':
     case 'risingfast':
     case 'rising_fast':
@@ -166,5 +179,6 @@ function getTrendArrow(trend) {
 module.exports = {
   sendGlucosePushNotification,
   sendAPNsPush,
-  getAPNsToken
+  getAPNsToken,
+  getTrendArrow
 };

@@ -1,4 +1,5 @@
 const express = require('express');
+const xss = require('xss');
 const auth = require('../middleware/auth');
 const Message = require('../models/Message');
 const CareCircle = require('../models/CareCircle');
@@ -6,6 +7,9 @@ const User = require('../models/User');
 const { sendPushToUsersFiltered } = require('../jobs/pushNotifications');
 
 const router = express.Router();
+
+// Sanitize message text — strip all HTML tags
+const sanitizeText = (text) => xss(text.trim(), { whiteList: {}, stripIgnoreTag: true });
 
 // ============================================================
 // Helper: Get all circle IDs where the user is owner OR member
@@ -41,42 +45,59 @@ router.get('/conversations', auth, async (req, res) => {
     const circles = await CareCircle.find({
       $or: [{ ownerId: userId }, { memberId: userId }],
       status: 'active'
-    }).populate('ownerId', 'name profileEmoji')
-      .populate('memberId', 'name profileEmoji');
+    }).populate('ownerId', 'name profileEmoji avatar')
+      .populate('memberId', 'name profileEmoji avatar');
 
-    // For each circle, get the last message and unread count
+    // For each circle, get the last CHAT message (not alerts/system) and unread count
     const conversations = await Promise.all(circles.map(async (circle) => {
-      const lastMessage = await Message.findOne({ circleId: circle._id })
+      // Only show the last real chat message as preview (skip alerts, acknowledgments, system)
+      const lastChatMessage = await Message.findOne({ circleId: circle._id, type: 'text' })
         .sort({ createdAt: -1 })
         .limit(1);
 
       // Determine the "other person" from the user's perspective
       const isOwner = circle.ownerId._id.toString() === userId;
       const otherPerson = isOwner
-        ? { name: circle.memberId.name || circle.memberName, emoji: circle.memberId.profileEmoji || circle.memberEmoji }
-        : { name: circle.ownerId.name, emoji: circle.ownerId.profileEmoji || '👤' };
+        ? { name: circle.memberId.name || circle.memberName, emoji: circle.memberId.profileEmoji || circle.memberEmoji, avatar: circle.memberId.avatar || null }
+        : { name: circle.ownerId.name, emoji: circle.ownerId.profileEmoji || '👤', avatar: circle.ownerId.avatar || null };
+
+      // Unread count: messages sent by the OTHER person since this user last read
+      const lastReadField = isOwner ? 'ownerLastRead' : 'memberLastRead';
+      const lastRead = circle[lastReadField];
+      const unreadQuery = {
+        circleId: circle._id,
+        senderId: { $ne: userId },
+        type: 'text',
+      };
+      if (lastRead) unreadQuery.createdAt = { $gt: lastRead };
+      const unreadCount = await Message.countDocuments(unreadQuery);
 
       return {
         circleId: circle._id,
         otherPerson,
         relationship: circle.relationship,
-        lastMessage: lastMessage ? {
-          text: lastMessage.text,
-          senderName: lastMessage.senderName,
-          type: lastMessage.type,
-          createdAt: lastMessage.createdAt
+        hasMessages: !!lastChatMessage,
+        unreadCount,
+        lastMessage: lastChatMessage ? {
+          text: lastChatMessage.text,
+          senderName: lastChatMessage.senderName,
+          type: lastChatMessage.type,
+          createdAt: lastChatMessage.createdAt
         } : null
       };
     }));
 
+    // Only return conversations that have at least one real chat message
+    const activeConversations = conversations.filter(c => c.hasMessages);
+
     // Sort by most recent message
-    conversations.sort((a, b) => {
+    activeConversations.sort((a, b) => {
       const aTime = a.lastMessage?.createdAt || new Date(0);
       const bTime = b.lastMessage?.createdAt || new Date(0);
       return new Date(bTime) - new Date(aTime);
     });
 
-    res.json(conversations);
+    res.json(activeConversations);
   } catch (err) {
     console.error('Get conversations error:', err);
     res.status(500).json({ message: 'Server error' });
@@ -144,7 +165,7 @@ router.post('/group/messages', auth, async (req, res) => {
       return res.status(403).json({ message: 'You do not have access to this group' });
     }
 
-    const { text } = req.body;
+    const { text, hubType = 'update' } = req.body;
     if (!text || !text.trim()) {
       return res.status(400).json({ message: 'Message text is required' });
     }
@@ -154,8 +175,9 @@ router.post('/group/messages', auth, async (req, res) => {
       senderId: userId,
       senderName: user.name || 'Unknown',
       senderEmoji: user.profileEmoji || '👤',
-      text: text.trim(),
-      type: 'text'
+      text: sanitizeText(text),
+      type: 'text',
+      hubType: ['update', 'checkin', 'available', 'celebration'].includes(hubType) ? hubType : 'update'
     });
 
     await message.save();
@@ -165,8 +187,8 @@ router.post('/group/messages', auth, async (req, res) => {
     const allGroupIds = [groupOwnerId, ...groupCircles.map(c => c.memberId.toString())];
     const pushRecipients = [...new Set(allGroupIds)].filter(id => id !== userId);
     if (pushRecipients.length > 0) {
-      const pushTitle = `\uD83D\uDC65 Group: ${user.name || 'Someone'}`;
-      const pushBody = text.trim().length > 100 ? text.trim().slice(0, 100) + '\u2026' : text.trim();
+      const pushTitle = `👥 Group: ${user.name || 'Someone'}`;
+      const pushBody = sanitizeText(text).length > 100 ? sanitizeText(text).slice(0, 100) + '…' : sanitizeText(text);
       sendPushToUsersFiltered(pushRecipients, pushTitle, pushBody, {
         type: 'groupMessage',
       }, 'groupMessages').catch(err => console.error('[Push] Group message error:', err));
@@ -176,6 +198,32 @@ router.post('/group/messages', auth, async (req, res) => {
   } catch (err) {
     console.error('Send group message error:', err);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// @route   POST /api/chat/group/messages/:messageId/react
+// @desc    Toggle a persistent Circle Hub reaction
+router.post('/group/messages/:messageId/react', auth, async (req, res) => {
+  try {
+    const userId = req.user.userId;
+    const emoji = ['heart', 'support', 'thanks'].includes(req.body.emoji) ? req.body.emoji : null;
+    if (!emoji) return res.status(400).json({ message: 'Invalid reaction' });
+
+    const message = await Message.findOne({ _id: req.params.messageId, groupOwnerId: { $ne: null } });
+    if (!message) return res.status(404).json({ message: 'Hub post not found' });
+    if (!(await verifyGroupAccess(message.groupOwnerId, userId))) {
+      return res.status(403).json({ message: 'You do not have access to this hub' });
+    }
+
+    const user = await User.findById(userId).select('name');
+    const existing = message.reactions.findIndex(r => r.userId.toString() === userId && r.emoji === emoji);
+    if (existing >= 0) message.reactions.splice(existing, 1);
+    else message.reactions.push({ userId, userName: user?.name || 'Circle member', emoji });
+    await message.save();
+    res.json({ reactions: message.reactions });
+  } catch (err) {
+    console.error('Hub reaction error:', err);
+    res.status(500).json({ message: 'Could not update reaction' });
   }
 });
 
@@ -191,18 +239,19 @@ router.get('/group/info', auth, async (req, res) => {
       return res.status(400).json({ message: 'No care circle group found' });
     }
 
-    const owner = await User.findById(groupOwnerId).select('name profileEmoji');
+    const owner = await User.findById(groupOwnerId).select('name profileEmoji avatar');
     const circles = await CareCircle.find({ ownerId: groupOwnerId, status: 'active' })
-      .populate('memberId', 'name profileEmoji');
+      .populate('memberId', 'name profileEmoji avatar');
 
     const members = [
-      { id: owner._id, name: owner.name, emoji: owner.profileEmoji || '👤', role: 'warrior' },
+      { id: owner._id, name: owner.name, emoji: owner.profileEmoji || '👤', avatar: owner.avatar || null, role: 'warrior' },
       ...circles
         .filter(c => c.memberId)
         .map(c => ({
           id: c.memberId._id,
           name: c.memberId.name || c.memberName,
           emoji: c.memberId.profileEmoji || c.memberEmoji || '👤',
+          avatar: c.memberId.avatar || null,
           role: 'member',
           relationship: c.relationship,
         })),
@@ -224,6 +273,30 @@ router.get('/group/info', auth, async (req, res) => {
 // 1-ON-1 CHAT — per care circle relationship
 // ============================================================
 
+// @route   POST /api/chat/:circleId/read
+// @desc    Mark all messages in a conversation as read (updates lastRead timestamp)
+// @access  Private
+router.post('/:circleId/read', auth, async (req, res) => {
+  try {
+    const circle = await verifyCircleAccess(req.params.circleId, req.user.userId);
+    if (!circle) {
+      return res.status(403).json({ message: 'You do not have access to this conversation' });
+    }
+
+    const isOwner = circle.ownerId.toString() === req.user.userId;
+    const lastReadField = isOwner ? 'ownerLastRead' : 'memberLastRead';
+
+    await CareCircle.findByIdAndUpdate(req.params.circleId, {
+      [lastReadField]: new Date()
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Mark read error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @route   GET /api/chat/:circleId/messages
 // @desc    Get messages for a specific care circle chat
 // @access  Private
@@ -235,7 +308,10 @@ router.get('/:circleId/messages', auth, async (req, res) => {
     }
 
     const { before, limit = 50 } = req.query;
-    const query = { circleId: req.params.circleId };
+    const query = {
+      circleId: req.params.circleId,
+      type: { $ne: 'alert' },
+    };
     if (before) query.createdAt = { $lt: new Date(before) };
 
     const messages = await Message.find(query)
@@ -272,7 +348,7 @@ router.post('/:circleId/messages', auth, async (req, res) => {
       senderId: req.user.userId,
       senderName: user.name || 'Unknown',
       senderEmoji: user.profileEmoji || '👤',
-      text: text.trim(),
+      text: sanitizeText(text),
       type: 'text'
     });
 
@@ -281,8 +357,8 @@ router.post('/:circleId/messages', auth, async (req, res) => {
     // Push notification to the other person in the 1-on-1 chat (respects newMessages pref)
     const isOwner = circle.ownerId.toString() === req.user.userId;
     const recipientId = isOwner ? circle.memberId.toString() : circle.ownerId.toString();
-    const pushTitle = `\uD83D\uDCAC ${user.name || 'Someone'}`;
-    const pushBody = text.trim().length > 100 ? text.trim().slice(0, 100) + '\u2026' : text.trim();
+    const pushTitle = `💬 ${user.name || 'Someone'}`;
+    const pushBody = sanitizeText(text).length > 100 ? sanitizeText(text).slice(0, 100) + '…' : sanitizeText(text);
     sendPushToUsersFiltered([recipientId], pushTitle, pushBody, {
       type: 'newMessage',
       circleId: req.params.circleId,

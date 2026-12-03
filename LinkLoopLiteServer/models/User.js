@@ -96,7 +96,16 @@ const userSchema = new mongoose.Schema({
     liveActivity: { type: Boolean, default: false },
     // Member "quiet confidence" mode — only critical/urgent alerts push;
     // routine highs are summarized in the 7 AM overnight report instead
-    quietMode: { type: Boolean, default: false }
+    quietMode: { type: Boolean, default: false },
+    // Warrior quiet hours (Wave 3a): while enabled and the local time in
+    // the warrior's top-level `timezone` is inside [start, end) ("HH:MM",
+    // may wrap past midnight), routine low/high/predicted pushes are
+    // suppressed. Urgent-low and no-data pushes always go through.
+    quietHours: {
+      enabled: { type: Boolean, default: false },
+      start: { type: String, default: '22:00' },
+      end: { type: String, default: '07:00' }
+    }
   },
   // Dexcom Individual Access API (OAuth) — official, ~3h data delay until approved
   dexcom: {
@@ -119,14 +128,23 @@ const userSchema = new mongoose.Schema({
     sessionId: { type: String, default: null },
     region: { type: String, enum: ['us', 'ous'], default: 'us' },
     connected: { type: Boolean, default: false },
-    lastSync: { type: Date, default: null }
+    lastSync: { type: Date, default: null },
+    // Share circuit breaker (audit P1-3): consecutive auth-failure count,
+    // the next time a sync attempt is allowed, and when an empty result
+    // last triggered a full credential re-login (rate-limited to 1/hour).
+    shareFailureCount: { type: Number, default: 0 },
+    shareNextRetryAt: { type: Date, default: null },
+    shareLastEmptyReauthAt: { type: Date, default: null }
   },
   // Nightscout — universal CGM bridge (Dexcom, Libre, Medtronic, etc.)
   nightscout: {
     url: { type: String, default: null },          // e.g. https://mysite.herokuapp.com
     apiSecret: { type: String, default: null },     // SHA-1 hashed or plain — sent as api-secret header
     connected: { type: Boolean, default: false },
-    lastSync: { type: Date, default: null }
+    lastSync: { type: Date, default: null },
+    // Explicit opt-in to a plain http:// Nightscout URL (audit P2-11).
+    // Default false: https is required unless the user opts in at connect.
+    allowInsecureHttp: { type: Boolean, default: false }
   },
   // Expo push token for native push notifications
   pushToken: {
@@ -165,6 +183,7 @@ const userSchema = new mongoose.Schema({
     alertResolved:   { type: Boolean, default: true },  // warrior resolved an alert
     newMessages:     { type: Boolean, default: true },  // 1-on-1 chat messages
     groupMessages:   { type: Boolean, default: true },  // group Care Circle messages
+    pumpBoluses:     { type: Boolean, default: false },
     dailyInsights:   { type: Boolean, default: true },  // 7 PM daily AI insight push
     overnightReports:{ type: Boolean, default: true },  // 7 AM overnight summary push
   },
@@ -202,6 +221,24 @@ const userSchema = new mongoose.Schema({
   watchPairAttempts: {
     type: Number,
     default: 0
+  },
+  // Entitlement plan (overhaul C3): 'grandfathered' | 'free' | 'premium'
+  // when set explicitly; null = unset, and services/entitlements.js
+  // resolves the effective plan (grandfather rule for accounts created
+  // before the entitlement system). Nothing gates on this yet.
+  plan: {
+    type: String,
+    default: null
+  },
+  // Multi-warrior households (overhaul C4): reserves the grouping key
+  // that will link the accounts following / caring for multiple
+  // warriors in one household. NOT read anywhere yet — per-warrior
+  // settings and alerts already key off each warrior's own user
+  // document; this field is a schema reservation only.
+  householdId: {
+    type: String,
+    default: null,
+    index: true
   },
   createdAt: {
     type: Date,

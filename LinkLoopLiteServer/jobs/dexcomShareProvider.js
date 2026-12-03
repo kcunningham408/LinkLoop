@@ -48,6 +48,46 @@ const TREND_ARROW_MAP = {
   'RATE OUT OF RANGE': '→',
 };
 
+// ── Share circuit breaker (audit P1-3) ────────────────────────────
+// Consecutive Share auth failures back off 5 min -> 15 min -> 60 min
+// (capped). While shareNextRetryAt is in the future, sync attempts for
+// the user are skipped cheaply. Any successful Share fetch resets the
+// state. State persists on the user's dexcomShare subdocument; older
+// documents (and test fakes) without the fields are treated as
+// count 0 / no backoff.
+const SHARE_BACKOFF_MS = [5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000];
+const SHARE_EMPTY_REAUTH_INTERVAL_MS = 60 * 60 * 1000; // at most one empty-triggered re-login per hour
+
+function shareBackoffMs(failureCount) {
+  const count = Number.isFinite(failureCount) ? Math.floor(failureCount) : 1;
+  const idx = Math.min(Math.max(count, 1) - 1, SHARE_BACKOFF_MS.length - 1);
+  return SHARE_BACKOFF_MS[idx];
+}
+
+function isShareBackedOff(user, now = Date.now()) {
+  const next = user?.dexcomShare?.shareNextRetryAt;
+  return !!(next && new Date(next).getTime() > now);
+}
+
+// Record one consecutive auth failure on the subdocument (in memory;
+// the caller's next save persists it, and failure paths below save).
+function noteShareAuthFailure(user) {
+  if (!user || typeof user !== 'object') return 0;
+  if (!user.dexcomShare) user.dexcomShare = {};
+  const stored = Number(user.dexcomShare.shareFailureCount);
+  const count = (Number.isFinite(stored) ? stored : 0) + 1;
+  user.dexcomShare.shareFailureCount = count;
+  user.dexcomShare.shareNextRetryAt = new Date(Date.now() + shareBackoffMs(count));
+  return count;
+}
+
+function resetShareFailureState(user) {
+  if (user.dexcomShare && (user.dexcomShare.shareFailureCount || user.dexcomShare.shareNextRetryAt)) {
+    user.dexcomShare.shareFailureCount = 0;
+    user.dexcomShare.shareNextRetryAt = null;
+  }
+}
+
 // New credentials use authenticated AES-256-GCM encryption. The legacy XOR
 // decoder exists only so installed users can migrate without reconnecting.
 function encryptPassword(plaintext) {
@@ -82,6 +122,9 @@ async function getAccountId(username, password, region = 'us') {
   });
 
   // Returns a quoted UUID string: "\"xxxxxxxx-xxxx-...\""
+  if (typeof response.data !== 'string') {
+    throw new Error('Invalid accountId returned from Dexcom Share');
+  }
   const accountId = response.data.replace(/"/g, '').trim();
   if (!accountId || accountId.length < 10) {
     throw new Error('Invalid accountId returned from Dexcom Share');
@@ -103,6 +146,9 @@ async function getSessionId(accountId, password, region = 'us') {
     timeout: 15000,
   });
 
+  if (typeof response.data !== 'string') {
+    throw new Error('Invalid sessionId returned from Dexcom Share');
+  }
   const sessionId = response.data.replace(/"/g, '').trim();
   if (!sessionId || sessionId.length < 10) {
     throw new Error('Invalid sessionId returned from Dexcom Share');
@@ -132,10 +178,12 @@ async function fetchShareReadings(sessionId, region = 'us', minutes = 180, maxCo
 // ── Parse raw Share records into our GlucoseReading shape ─────────
 function parseShareRecords(records, userId) {
   const readings = [];
+  if (!Array.isArray(records)) return readings;
 
   for (const record of records) {
+    if (!record || typeof record !== 'object') continue;
     const value = record.Value;
-    if (value == null || value < 20 || value > 600) continue;
+    if (value == null || !Number.isFinite(Number(value)) || value < 20 || value > 600) continue;
 
     // WT is a .NET JSON date: "/Date(1234567890000-0800)/" — extract only the ms part
     let timestamp;
@@ -170,6 +218,13 @@ async function syncUserViaShare(user, GlucoseReading) {
     return null; // Not configured — caller should fall back to Individual Access API
   }
 
+  // Circuit breaker: skip cheaply while a previous auth-failure backoff
+  // is running. Non-null (and no throw) so the cron does not fall through
+  // to the OAuth API on the strength of a Share skip alone.
+  if (isShareBackedOff(user)) {
+    return { synced: 0, skipped: 'share-backoff' };
+  }
+
   const password = decryptPassword(user.dexcomShare.passwordEncrypted);
   const region   = user.dexcomShare.region || 'us';
 
@@ -195,16 +250,24 @@ async function syncUserViaShare(user, GlucoseReading) {
   // Re-authenticate if we don't have a valid sessionId
   let { accountId, sessionId } = user.dexcomShare;
 
-  if (!accountId) {
-    console.log(`[DexcomShare] Getting accountId for user ${user._id}`);
-    accountId = await getAccountId(user.dexcomShare.username, password, region);
-    user.dexcomShare.accountId = accountId;
-  }
+  try {
+    if (!accountId) {
+      console.log(`[DexcomShare] Getting accountId for user ${user._id}`);
+      accountId = await getAccountId(user.dexcomShare.username, password, region);
+      user.dexcomShare.accountId = accountId;
+    }
 
-  if (!sessionId) {
-    console.log(`[DexcomShare] Getting sessionId for user ${user._id}`);
-    sessionId = await getSessionId(accountId, password, region);
-    user.dexcomShare.sessionId = sessionId;
+    if (!sessionId) {
+      console.log(`[DexcomShare] Getting sessionId for user ${user._id}`);
+      sessionId = await getSessionId(accountId, password, region);
+      user.dexcomShare.sessionId = sessionId;
+    }
+  } catch (err) {
+    // A failed credential login is an auth failure: count it toward the
+    // circuit breaker and persist before surfacing the error.
+    noteShareAuthFailure(user);
+    await user.save();
+    throw err;
   }
 
   // Fetch last 24h of readings — use full day window since Share API can return empty
@@ -232,6 +295,12 @@ async function syncUserViaShare(user, GlucoseReading) {
         // Clear stale session so next cron cycle starts fresh
         user.dexcomShare.sessionId = null;
         user.dexcomShare.accountId = null;
+        // Re-auth with the stored credentials failed — the Dexcom password
+        // is wrong or was changed. Mark disconnected (mirrors the OAuth
+        // path in dexcomSync.js) so the app shows it and the cron stops
+        // attempting Dexcom logins every cycle until the user reconnects.
+        user.dexcomShare.connected = false;
+        noteShareAuthFailure(user);
         await user.save();
         throw retryErr;
       }
@@ -243,10 +312,24 @@ async function syncUserViaShare(user, GlucoseReading) {
     }
   }
 
+  // The Share API answered (initial fetch or the re-auth retry): the
+  // consecutive-auth-failure streak is over.
+  resetShareFailureState(user);
+
   // Empty result can also mean a silently-expired session (common after sensor
   // change — the old session returns [] instead of an error). Full re-auth once.
   if (!rawRecords || rawRecords.length === 0) {
+    // A full credential re-login triggered by an empty result may happen
+    // at most once per hour per user; later empty results just report 0.
+    const lastEmptyReauth = user.dexcomShare.shareLastEmptyReauthAt
+      ? new Date(user.dexcomShare.shareLastEmptyReauthAt).getTime() : 0;
+    if (Date.now() - lastEmptyReauth < SHARE_EMPTY_REAUTH_INTERVAL_MS) {
+      user.dexcomShare.lastSync = new Date();
+      await user.save();
+      return { synced: 0 };
+    }
     console.log(`[DexcomShare] Empty result for user ${user._id}, forcing full re-auth...`);
+    user.dexcomShare.shareLastEmptyReauthAt = new Date();
     try {
       ({ accountId, sessionId } = await fullReAuth());
       rawRecords = await fetchShareReadings(sessionId, region, 1440, 288);
@@ -254,6 +337,7 @@ async function syncUserViaShare(user, GlucoseReading) {
       console.error(`[DexcomShare] Re-auth on empty also failed for user ${user._id}:`, retryErr.response?.data || retryErr.message);
       // If the new sensor is still in warmup, Dexcom legitimately returns nothing.
       // Save what we have and let the next cron cycle try again.
+      noteShareAuthFailure(user);
       user.dexcomShare.lastSync = new Date();
       await user.save();
       return { synced: 0 };
@@ -306,6 +390,10 @@ async function syncUserViaShare(user, GlucoseReading) {
 }
 
 module.exports = {
+  shareBackoffMs,
+  noteShareAuthFailure,
+  resetShareFailureState,
+  isShareBackedOff,
   encryptPassword,
   decryptPassword,
   getAccountId,

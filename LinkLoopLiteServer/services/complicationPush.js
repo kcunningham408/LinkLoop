@@ -44,7 +44,7 @@ function utcDay() {
  * to 35 min and bank the saved pushes for volatile periods later in the day.
  */
 function routineIntervalMs(value, trend, low, high) {
-  const t = (trend || '').toLowerCase();
+  const t = String(trend || '').toLowerCase();
   const moving = t.includes('rising') || t.includes('falling');
   const nearEdge = value < low + 15 || value > high - 20;
   return (moving || nearEdge) ? ROUTINE_MIN_INTERVAL_MS : ROUTINE_RELAXED_INTERVAL_MS;
@@ -53,7 +53,7 @@ function routineIntervalMs(value, trend, low, high) {
 /** Classify a reading relative to the warrior's previous range state. */
 function classifyReading(value, trend, prevState, low, high) {
   const state = value < low ? 'low' : value > high ? 'high' : 'in';
-  const t = (trend || '').toLowerCase();
+  const t = String(trend || '').toLowerCase();
   let kind = 'routine';
   if (value < 55) kind = 'urgent';
   else if (prevState && state !== prevState) kind = 'event';
@@ -63,10 +63,12 @@ function classifyReading(value, trend, prevState, low, high) {
 
 /** Check this recipient's daily budget for a push of the given kind. */
 function allowPush(user, kind, minIntervalMs = ROUTINE_MIN_INTERVAL_MS) {
+  if (!user || typeof user !== 'object') return false;
   const day = utcDay();
   const cp = user.complicationPush || {};
   const sameDay = cp.day === day;
-  const count = sameDay ? (cp.count || 0) : 0;
+  const rawCount = sameDay ? Number(cp.count) : 0;
+  const count = Number.isFinite(rawCount) ? rawCount : 0;
 
   if (count >= HARD_CAP) return false;
   if (kind === 'urgent') return true;
@@ -171,7 +173,8 @@ async function sendComplicationUpdate(warriorUserId, options = {}) {
           'complicationPush.lastPushAt': new Date(),
         },
       });
-      console.log(`[ComplicationPush] Sent ${kind} push (${latest.value} mg/dL) to user ${recipient._id}`);
+      // Do not log glucose values — server logs are not a health record.
+      console.log(`[ComplicationPush] Sent ${kind} push to user ${recipient._id}`);
     } else if (result.badToken) {
       await User.updateOne({ _id: recipient._id }, { $set: { watchComplicationToken: null } });
       console.log(`[ComplicationPush] Cleared invalid token for user ${recipient._id}`);
@@ -179,4 +182,4 @@ async function sendComplicationUpdate(warriorUserId, options = {}) {
   }
 }
 
-module.exports = { sendComplicationUpdate };
+module.exports = { sendComplicationUpdate, classifyReading, routineIntervalMs, allowPush };

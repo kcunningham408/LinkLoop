@@ -1,4 +1,5 @@
 const express = require('express');
+const xss = require('xss');
 const auth = require('../middleware/auth');
 const CircleNote = require('../models/CircleNote');
 const CareCircle = require('../models/CareCircle');
@@ -27,12 +28,12 @@ router.post('/', auth, async (req, res) => {
     const { resolveViewingContext } = require('../middleware/viewingContext');
     const ctx = await resolveViewingContext(req.user.userId, req.body.viewAs);
 
-    // If viewing another warrior, verify circle membership
+    // If viewing another warrior, verify circle membership (active only — paused members are read-only)
     if (ctx.isViewingOther) {
       const membership = await CareCircle.findOne({
         ownerId: ctx.targetUserId,
         memberId: req.user.userId,
-        status: { $in: ['active', 'paused'] }
+        status: 'active'
       });
       if (!membership) {
         return res.status(403).json({ message: 'Not an active circle member' });
@@ -46,7 +47,7 @@ router.post('/', auth, async (req, res) => {
       authorId: user._id,
       authorName: user.name,
       authorEmoji: user.profileEmoji || '👤',
-      text: text.trim().slice(0, 500),
+      text: xss(text.trim().slice(0, 500), { whiteList: {}, stripIgnoreTag: true }),
       noteTime: noteTime ? new Date(noteTime) : new Date(),
     });
 

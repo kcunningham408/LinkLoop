@@ -49,6 +49,13 @@ const ACHIEVEMENT_DEFS = [
 
   // Community
   { key: 'circle_member', title: 'Circle Started', description: 'Added your first Care Circle member', emoji: '👥', category: 'community', threshold: 1 },
+
+  // Guardian — for circle members who respond to alerts
+  { key: 'guardian_first', title: 'Guardian', description: 'Acknowledged your first alert', emoji: '🛡️', category: 'community', threshold: 1 },
+  { key: 'guardian_10', title: 'Trusted Guardian', description: 'Responded to 10 alerts', emoji: '⚔️', category: 'community', threshold: 10 },
+  { key: 'guardian_25', title: 'Guardian Angel', description: 'Responded to 25 alerts', emoji: '👼', category: 'community', threshold: 25 },
+  { key: 'night_watch', title: 'Night Watch', description: 'Acknowledged an alert between 11 PM and 6 AM', emoji: '🦉', category: 'community', threshold: 1 },
+  { key: 'first_responder', title: 'First Responder', description: 'Acknowledged an alert within 5 minutes', emoji: '⚡', category: 'community', threshold: 1 },
 ];
 
 // @route   GET /api/achievements

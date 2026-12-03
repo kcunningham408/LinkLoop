@@ -11,15 +11,20 @@ const router = express.Router();
 // POST /api/push/register-watch
 router.post('/register-watch', auth, async (req, res) => {
   try {
-    const { watchPushToken, hasPairedWatch } = req.body;
+    const { watchPushToken, watchComplicationToken, hasPairedWatch } = req.body;
 
     if (watchPushToken) {
       await User.findByIdAndUpdate(req.user.userId, { watchPushToken });
       console.log(`[Push] Registered watch APNs token for user ${req.user.userId}`);
-    } else if (hasPairedWatch === false) {
-      // User has unpaired their watch - clear the token
-      await User.findByIdAndUpdate(req.user.userId, { watchPushToken: null });
-      console.log(`[Push] Cleared watch APNs token for user ${req.user.userId}`);
+    }
+    if (watchComplicationToken) {
+      await User.findByIdAndUpdate(req.user.userId, { watchComplicationToken });
+      console.log(`[Push] Registered watch COMPLICATION token for user ${req.user.userId}`);
+    }
+    if (!watchPushToken && !watchComplicationToken && hasPairedWatch === false) {
+      // User has unpaired their watch - clear the tokens
+      await User.findByIdAndUpdate(req.user.userId, { watchPushToken: null, watchComplicationToken: null });
+      console.log(`[Push] Cleared watch APNs tokens for user ${req.user.userId}`);
     }
 
     res.json({ success: true });

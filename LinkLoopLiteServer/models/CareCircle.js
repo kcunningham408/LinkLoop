@@ -34,8 +34,31 @@ const careCircleSchema = new mongoose.Schema({
     receiveLowAlerts: { type: Boolean, default: true },
     receiveHighAlerts: { type: Boolean, default: false }
   },
+  // Escalation ladder tier: primary responders are notified first when an
+  // urgent alert goes unacknowledged; standard members are the final tier.
+  responderTier: {
+    type: String,
+    enum: ['primary', 'standard'],
+    default: 'standard'
+  },
   inviteCode: {
     type: String
+  },
+  // When the invite code stops working (audit P2-1). Null on codes minted
+  // before expiry existed: those legacy codes stay valid until the invite
+  // is consumed or regenerated (family continuity) — see routes/circle.js.
+  inviteCodeExpiresAt: {
+    type: Date,
+    default: null
+  },
+  // Track when each participant last read this conversation (for unread counts)
+  ownerLastRead: {
+    type: Date,
+    default: null
+  },
+  memberLastRead: {
+    type: Date,
+    default: null
   },
   createdAt: {
     type: Date,

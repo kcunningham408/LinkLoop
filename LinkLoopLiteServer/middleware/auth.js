@@ -23,6 +23,16 @@ module.exports = async function(req, res, next) {
     }
     req.user = decoded;
 
+    // Scope passthrough (audit P0-2 / overhaul A1): watch-scoped tokens are
+    // minted by POST /api/watch/exchange-token and carry scope/purpose =
+    // 'watch' plus a bound patientId. Expose both so route guards can confine
+    // them; enforcement lives in routes/watch.js (watchScopeGuard, registered
+    // in server.js) and routes/glucose.js (patient binding). The tokenVersion
+    // check above already binds watch tokens to authTokenVersion, so a
+    // password reset revokes them too. Full account tokens are unaffected.
+    req.tokenScope = decoded.scope === 'watch' || decoded.purpose === 'watch' ? 'watch' : 'full';
+    req.watchPatientId = decoded.patientId ? String(decoded.patientId) : null;
+
     // Touch lastActive (fire-and-forget, don't block the request)
     User.findByIdAndUpdate(decoded.userId, { lastActive: new Date() }).catch(() => {});
 

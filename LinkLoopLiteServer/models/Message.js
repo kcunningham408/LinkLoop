@@ -40,6 +40,17 @@ const messageSchema = new mongoose.Schema({
     enum: ['text', 'alert', 'acknowledgment', 'system'],
     default: 'text'
   },
+  hubType: {
+    type: String,
+    enum: ['update', 'checkin', 'available', 'celebration'],
+    default: 'update'
+  },
+  reactions: [{
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    userName: { type: String, required: true },
+    emoji: { type: String, enum: ['heart', 'support', 'thanks'], required: true },
+    createdAt: { type: Date, default: Date.now }
+  }],
   // If this message references an alert
   alertId: {
     type: mongoose.Schema.Types.ObjectId,

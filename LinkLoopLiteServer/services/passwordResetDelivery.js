@@ -28,6 +28,7 @@ async function sendEmailCode(email, code) {
 }
 
 async function deliverPasswordResetCode(user, code) {
+  if (!user || typeof user !== 'object') return false;
   if (user.email) return sendEmailCode(user.email, code);
   return false;
 }

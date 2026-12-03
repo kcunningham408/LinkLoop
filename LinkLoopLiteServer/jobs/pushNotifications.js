@@ -57,7 +57,8 @@ async function sendPushToUsersFiltered(userIds, title, body, data = {}, category
 
     // If a category is provided, only send to users who have that preference ON
     if (category) {
-      query[`pushPreferences.${category}`] = { $ne: false }; // default is true, so $ne: false covers both true and undefined
+      query[`pushPreferences.${category}`] = category === 'pumpBoluses' ? true : { $ne: false };
+      if (category === 'pumpBoluses') query['settings.quietMode'] = { $ne: true };
     }
 
     const users = await User.find(query).select('pushToken name');
@@ -106,28 +107,129 @@ async function sendPushToTokens(tokens, title, body, data = {}) {
   }));
 
   const chunks = expo.chunkPushNotifications(messages);
-  const receipts = [];
 
   for (const chunk of chunks) {
     try {
-      const ticketChunk = await expo.sendPushNotificationsAsync(chunk);
-      receipts.push(...ticketChunk);
+      const tickets = await expo.sendPushNotificationsAsync(chunk);
       console.log(`[Push] Sent ${chunk.length} notifications`);
+      // Tickets are not receipts: a ticket only says Expo accepted the
+      // message. Match each ticket back to its token (chunks preserve
+      // order) so receipts can be checked later (audit P2-12).
+      tickets.forEach((ticket, i) => {
+        const token = chunk[i]?.to;
+        if (ticket.status === 'error') {
+          console.error(`[Push] Ticket error: ${ticket.message}`);
+          if (ticket.details?.error === 'DeviceNotRegistered' && token) {
+            queueStaleTokenCleanup(token);
+          }
+        } else if (ticket.id && token) {
+          queueReceiptCheck(ticket.id, token);
+        }
+      });
     } catch (err) {
       console.error('[Push] Chunk send error:', err);
     }
   }
+}
 
-  // Log any errors from tickets
-  for (const ticket of receipts) {
-    if (ticket.status === 'error') {
-      console.error(`[Push] Ticket error: ${ticket.message}`);
-      if (ticket.details?.error === 'DeviceNotRegistered') {
-        // Could clean up stale token here in the future
-        console.warn('[Push] DeviceNotRegistered — token may be stale');
-      }
+// ── Push receipts + stale-token cleanup (audit P2-12) ───────────────
+// Expo guidance: delivery receipts become available roughly 15 minutes
+// after sending and should be fetched in a separate pass rather than
+// blocking the send. Pending checks live in memory (ticket ids are
+// short-lived; a restart simply drops pending checks, never tokens),
+// and one unref'd timer runs the check for everything that is due.
+const RECEIPT_DELAY_MS = 15 * 60 * 1000;
+const pendingReceiptChecks = []; // { ticketId, token, dueAt }
+let receiptTimer = null;
+
+function scheduleReceiptTimer() {
+  if (receiptTimer || pendingReceiptChecks.length === 0) return;
+  const waitMs = Math.max(0, Math.min(...pendingReceiptChecks.map(c => c.dueAt)) - Date.now());
+  receiptTimer = setTimeout(() => {
+    receiptTimer = null;
+    checkPushReceipts().catch(err => console.error('[Push] Receipt check error:', err.message));
+  }, waitMs);
+  if (typeof receiptTimer.unref === 'function') receiptTimer.unref();
+}
+
+function queueReceiptCheck(ticketId, token) {
+  pendingReceiptChecks.push({ ticketId, token, dueAt: Date.now() + RECEIPT_DELAY_MS });
+  scheduleReceiptTimer();
+}
+
+const pendingStaleTokens = new Set();
+let staleCleanupRunning = false;
+
+function queueStaleTokenCleanup(token) {
+  pendingStaleTokens.add(token);
+  runStaleTokenCleanup().catch(err => console.error('[Push] Stale-token cleanup error:', err.message));
+}
+
+// Remove tokens Expo/APNs say are gone from their owning users. Only the
+// Expo pushToken slot is keyed by these values. Counts only in logs —
+// never token values.
+async function runStaleTokenCleanup() {
+  if (staleCleanupRunning) return;
+  staleCleanupRunning = true;
+  try {
+    while (pendingStaleTokens.size > 0) {
+      const tokens = [...pendingStaleTokens];
+      pendingStaleTokens.clear();
+      const result = await User.updateMany(
+        { pushToken: { $in: tokens } },
+        { $set: { pushToken: null } }
+      );
+      const removed = result?.modifiedCount ?? result?.nModified ?? 0;
+      if (removed > 0) console.log(`[Push] Removed ${removed} stale push token(s) (DeviceNotRegistered)`);
     }
+  } finally {
+    staleCleanupRunning = false;
   }
 }
 
-module.exports = { sendPushToUsers, sendPushToUsersFiltered, sendPushToTokens };
+/**
+ * Fetch receipts for every due ticket and clean up tokens whose receipt
+ * reports DeviceNotRegistered. Exported so a scheduler (or a test) can
+ * run it directly; normally invoked by the timer above.
+ */
+async function checkPushReceipts() {
+  const now = Date.now();
+  const due = [];
+  for (let i = pendingReceiptChecks.length - 1; i >= 0; i--) {
+    if (pendingReceiptChecks[i].dueAt <= now) due.push(pendingReceiptChecks.splice(i, 1)[0]);
+  }
+  scheduleReceiptTimer();
+  if (due.length === 0) return { checked: 0, deviceNotRegistered: 0 };
+
+  const tokenByTicketId = new Map(due.map(c => [c.ticketId, c.token]));
+  const receiptIds = due.map(c => c.ticketId);
+  const chunks = expo.chunkPushNotificationReceiptIds(receiptIds);
+  let checked = 0;
+  let notRegistered = 0;
+
+  for (const chunk of chunks) {
+    let receiptsById;
+    try {
+      receiptsById = await expo.getPushNotificationReceiptsAsync(chunk);
+    } catch (err) {
+      console.error('[Push] Receipt fetch error:', err.message);
+      continue;
+    }
+    for (const [ticketId, receipt] of Object.entries(receiptsById || {})) {
+      checked += 1;
+      if (receipt.status === 'error') {
+        console.error(`[Push] Receipt error: ${receipt.message || receipt.details?.error || 'unknown'}`);
+        if (receipt.details?.error === 'DeviceNotRegistered') {
+          notRegistered += 1;
+          const token = tokenByTicketId.get(ticketId);
+          if (token) queueStaleTokenCleanup(token);
+        }
+      }
+    }
+  }
+
+  console.log(`[Push] Receipt check: ${checked} receipt(s), ${notRegistered} DeviceNotRegistered`);
+  return { checked, deviceNotRegistered: notRegistered };
+}
+
+module.exports = { sendPushToUsers, sendPushToUsersFiltered, sendPushToTokens, checkPushReceipts };

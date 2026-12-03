@@ -8,7 +8,11 @@ const User = require('./models/User');
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/linkloop';
 const demoEmail = process.env.DEMO_USER_EMAIL || 'demo@linkloop.test';
-const demoPassword = process.env.DEMO_USER_PASSWORD || 'DemoPass123!';
+const demoPassword = process.env.DEMO_USER_PASSWORD;
+if (!demoPassword) {
+  console.error('DEMO_USER_PASSWORD is not set. Refusing to seed a demo account with a default password.');
+  process.exit(1);
+}
 const demoName = process.env.DEMO_USER_NAME || 'Demo User';
 
 async function seed() {
@@ -34,9 +38,9 @@ async function seed() {
       console.log('Created demo user');
     }
 
-    console.log('Demo credentials:');
-    console.log(`  email: ${demoEmail}`);
-    console.log(`  password: ${demoPassword}`);
+    console.log('Demo user seeded. The password comes from DEMO_USER_PASSWORD and is intentionally not printed.');
+
+
 
     await mongoose.disconnect();
     process.exit(0);

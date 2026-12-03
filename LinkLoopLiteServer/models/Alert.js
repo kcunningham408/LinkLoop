@@ -38,7 +38,7 @@ const alertSchema = new mongoose.Schema({
   // Alert details
   type: {
     type: String,
-    enum: ['low', 'urgent_low', 'high', 'urgent_high', 'rapid_drop', 'rapid_rise', 'no_data'],
+    enum: ['low', 'urgent_low', 'high', 'urgent_high', 'rapid_drop', 'rapid_rise', 'no_data', 'predicted_low', 'predicted_high'],
     required: true
   },
   severity: {
@@ -63,6 +63,13 @@ const alertSchema = new mongoose.Schema({
     type: String,
     default: 'mg/dL'
   },
+  // Timestamp of the glucose reading that triggered this alert (audit
+  // P1-5). Optional: legacy alerts and alerts built without a reading
+  // leave it null, and the unique index below ignores those documents.
+  readingTimestamp: {
+    type: Date,
+    default: null
+  },
   // Which care circle members were notified
   notifiedMembers: [{
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -71,6 +78,21 @@ const alertSchema = new mongoose.Schema({
   }],
   // ★ THE KEY FEATURE: Acknowledgment tracking
   acknowledgments: [acknowledgmentSchema],
+  // Escalation ladder (urgent alerts only):
+  //   level 0 = warrior notified, waiting for acknowledgment
+  //   level 1 = primary responders notified
+  //   level 2 = full circle notified
+  // nextEscalationAt = when the next tier fires if still unacknowledged.
+  // Cleared (null) on acknowledgment/resolution or when fully escalated.
+  escalation: {
+    level: { type: Number, default: 2 },        // 2 = no ladder (legacy behavior)
+    nextEscalationAt: { type: Date, default: null },
+    history: [{
+      level: Number,
+      at: { type: Date, default: Date.now },
+      notifiedCount: Number
+    }]
+  },
   // Status
   status: {
     type: String,
@@ -100,7 +122,20 @@ const alertSchema = new mongoose.Schema({
 });
 
 alertSchema.index({ userId: 1, createdAt: -1 });
+// One alert per (user, type, triggering reading) — closes the race where
+// two concurrent checks for the same reading both passed the 30-minute
+// anti-spam query and both created an alert (audit P1-5). The partial
+// filter keeps legacy / no-reading alerts (readingTimestamp not a date)
+// out of the index so they can never collide on a null key. NOTE: on a
+// database that already contains duplicates for this key, the index
+// build will fail until scripts/dedupeAlerts.js --apply has been run.
+alertSchema.index(
+  { userId: 1, type: 1, readingTimestamp: 1 },
+  { unique: true, partialFilterExpression: { readingTimestamp: { $type: 'date' } } }
+);
 alertSchema.index({ status: 1 });
 alertSchema.index({ 'notifiedMembers.userId': 1 });
+alertSchema.index({ 'escalation.nextEscalationAt': 1 }, { sparse: true });
+alertSchema.index({ expiresAt: 1 });
 
 module.exports = mongoose.model('Alert', alertSchema);

@@ -1,7 +1,10 @@
-function boundedInteger(value, fallback, { min, max }) {
+function boundedInteger(value, fallback, { min, max } = {}) {
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(Math.max(parsed, min), max);
+  let result = parsed;
+  if (Number.isFinite(min)) result = Math.max(result, min);
+  if (Number.isFinite(max)) result = Math.min(result, max);
+  return result;
 }
 
 function isPlainObject(value) {
@@ -10,7 +13,7 @@ function isPlainObject(value) {
 }
 
 function pickBooleanFields(value, allowed) {
-  if (!isPlainObject(value)) return {};
+  if (!isPlainObject(value) || !Array.isArray(allowed)) return {};
   return Object.fromEntries(
     allowed.filter(key => typeof value[key] === 'boolean').map(key => [key, value[key]])
   );

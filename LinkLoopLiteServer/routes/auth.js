@@ -2,8 +2,10 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
+const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { deliverPasswordResetCode } = require('../services/passwordResetDelivery');
+const { mintWatchToken } = require('./watch');
 
 const router = express.Router();
 
@@ -35,6 +37,13 @@ const signUserToken = (user, expiresIn = '30d') => jwt.sign(
   process.env.JWT_SECRET,
   { expiresIn }
 );
+
+// Precomputed dummy bcrypt hash (audit P2-3): login compares the supplied
+// password against this when no account matches, so the not-found path
+// costs the same bcrypt work as the found path and response timing does
+// not reveal whether an account exists. The plaintext behind it is a
+// throwaway constant that belongs to no account.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('linkloop-timing-equalizer-not-a-credential', 10);
 
 const hashOneTimeCode = (purpose, code) => crypto
   .createHmac('sha256', process.env.JWT_SECRET)
@@ -88,18 +97,24 @@ router.post('/register', authLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Invalid phone number — must be at least 10 digits' });
     }
 
-    // Check if user already exists by email or phone
+    // Check if user already exists by email or phone (audit P2-2):
+    // a duplicate must NOT reveal that the email/phone is registered, so
+    // it gets the same 201 status and success message family as a real
+    // registration — just without a token or user payload (no session is
+    // created, and no duplicate account is created server-side). A real
+    // new user proceeds below; someone re-registering an existing
+    // address should simply sign in.
+    const duplicateResponse = () => res.status(201).json({
+      message: 'Account created successfully',
+      verificationRequired: true,
+    });
     if (email) {
       const existingEmail = await User.findOne({ email: email.toLowerCase().trim() });
-      if (existingEmail) {
-        return res.status(400).json({ message: 'An account with this email already exists' });
-      }
+      if (existingEmail) return duplicateResponse();
     }
     if (normalizedPhone) {
       const existingPhone = await User.findOne({ phone: normalizedPhone });
-      if (existingPhone) {
-        return res.status(400).json({ message: 'An account with this phone number already exists' });
-      }
+      if (existingPhone) return duplicateResponse();
     }
 
     // Create new user
@@ -112,7 +127,14 @@ router.post('/register', authLimiter, async (req, res) => {
     if (normalizedPhone) userData.phone = normalizedPhone;
 
     const user = new User(userData);
-    await user.save();
+    try {
+      await user.save();
+    } catch (saveErr) {
+      // Lost a registration race on the unique email/phone index: same
+      // neutral response as the pre-check above, never an existence leak.
+      if (saveErr && saveErr.code === 11000) return duplicateResponse();
+      throw saveErr;
+    }
 
     // Create JWT token
     const token = signUserToken(user);
@@ -155,6 +177,9 @@ router.post('/login', authLimiter, async (req, res) => {
     }
 
     if (!user) {
+      // Constant-time login (audit P2-3): burn one bcrypt compare against
+      // the dummy hash so unknown accounts take as long as wrong passwords.
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
@@ -163,6 +188,18 @@ router.post('/login', authLimiter, async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
+
+    // Second-device email verification (audit P2-3, item c) is NOT
+    // implemented, deliberately: the codebase has no "email verified"
+    // state to gate on (the email field's presence is not verification,
+    // and emailVerification* on the user doc only serves the pendingEmail
+    // flow in routes/users.js for phone-created accounts), and there is
+    // no device registry to tell a second device from the first
+    // (pushToken / watchPushToken are single overwritten slots and
+    // lastActive is one timestamp). Gating sign-in on those signals
+    // would risk locking this family out of a load-bearing account, so
+    // it waits on a real emailVerified flag + device list. Items (a)
+    // neutral registration and (b) constant-time login above are done.
 
     // Create JWT token
     const token = signUserToken(user);
@@ -284,6 +321,29 @@ router.post('/reset-password', resetLimiter, async (req, res) => {
 
 const auth = require('../middleware/auth');
 
+// @route   POST /api/auth/logout-all
+// @desc    Sign out everywhere: bump authTokenVersion so every existing
+//          token (account, watch-scoped — all carry tokenVersion and are
+//          checked against it in middleware/auth.js) is revoked, this
+//          device's included. The client must sign in again afterwards.
+//          (audit P2-4, server half; the 30-day account JWT lifetime is
+//          intentionally unchanged — there is no refresh-token mechanism,
+//          so shortening it would visibly log the family out mid-use.)
+// @access  Private
+router.post('/logout-all', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.userId);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    user.authTokenVersion = (user.authTokenVersion || 0) + 1;
+    await user.save();
+    res.json({ success: true, message: 'Signed out of all devices' });
+  } catch (err) {
+    console.error('Logout-all error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+
 // @route   POST /api/auth/watch-pair
 // @desc    Generate a 6-digit code the Watch can use to authenticate
 // @access  Private (iPhone sends its JWT)
@@ -329,11 +389,18 @@ router.post('/watch-claim', watchClaimLimiter, async (req, res) => {
       return res.status(401).json({ message: 'Invalid or expired code' });
     }
 
-    // Issue a scoped-duration JWT for the Watch. Password reset revokes it.
-    const token = signUserToken(user);
+    // Issue a WATCH-SCOPED token for the Watch (W-follow-up; audit P0-2):
+    // the same mint as POST /api/watch/exchange-token — scope 'watch',
+    // bound to one patientId, 24-hour lifetime, tokenVersion-bound so a
+    // password reset or logout-all revokes it. This claim used to mint a
+    // FULL 30-day account token. The response field stays `token` (the
+    // watch client reads it); expiresAt/patientId are additive.
+    const { watchToken: token, expiresAt, patientId } = mintWatchToken(user);
 
     res.json({
       token,
+      expiresAt,
+      patientId,
       user: {
         id: user._id,
         name: user.name,

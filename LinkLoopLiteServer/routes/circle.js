@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const auth = require('../middleware/auth');
 const CareCircle = require('../models/CareCircle');
 const User = require('../models/User');
@@ -7,11 +8,23 @@ const { sendPushToUsers } = require('../jobs/pushNotifications');
 
 const router = express.Router();
 
+// Dedicated limiter for code redemption (audit P2-1): invite codes are
+// now 64-bit, and guessing them is additionally rate-limited per IP.
+const joinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20,
+  message: { message: 'Too many join attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const INVITE_CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // codes expire 7 days after creation
+
 // @route   GET /api/circle
 router.get('/', auth, async (req, res) => {
   try {
     const members = await CareCircle.find({ ownerId: req.user.userId })
-      .populate('memberId', 'name email phone profileEmoji');
+      .populate('memberId', 'name email phone profileEmoji avatar');
 
     // Auto-clean orphaned records: if memberId was set but the user was deleted,
     // populate returns null. Reset those back to pending so the warrior can re-invite.
@@ -21,6 +34,7 @@ router.get('/', auth, async (req, res) => {
         // The member account was deleted — reset to pending so warrior sees it correctly
         m.status = 'pending';
         m.inviteCode = null; // old code was consumed
+        m.inviteCodeExpiresAt = null;
         await m.save();
       }
       cleaned.push(m);
@@ -38,7 +52,11 @@ router.post('/invite', auth, async (req, res) => {
   try {
     const { memberName, memberEmoji, relationship, permissions } = req.body;
 
-    const inviteCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+    // 64-bit code (audit P2-1; was 32-bit). Existing pending codes keep
+    // working: they are looked up exactly as stored, and a missing expiry
+    // is treated as legacy-valid in the join route below.
+    const inviteCode = crypto.randomBytes(8).toString('hex').toUpperCase();
+    const inviteCodeExpiresAt = new Date(Date.now() + INVITE_CODE_TTL_MS);
 
     const invitation = new CareCircle({
       ownerId: req.user.userId,
@@ -48,12 +66,13 @@ router.post('/invite', auth, async (req, res) => {
       relationship,
       permissions,
       inviteCode,
+      inviteCodeExpiresAt,
       status: 'pending'
     });
 
     await invitation.save();
 
-    res.status(201).json({ message: 'Invite created', inviteCode, invitation });
+    res.status(201).json({ message: 'Invite created', inviteCode, inviteCodeExpiresAt, invitation });
   } catch (err) {
     console.error('Create invite error:', err);
     res.status(500).json({ message: 'Server error' });
@@ -61,7 +80,7 @@ router.post('/invite', auth, async (req, res) => {
 });
 
 // @route   POST /api/circle/join
-router.post('/join', auth, async (req, res) => {
+router.post('/join', auth, joinLimiter, async (req, res) => {
   try {
     const { inviteCode } = req.body;
 
@@ -72,6 +91,13 @@ router.post('/join', auth, async (req, res) => {
 
     if (!invitation) {
       return res.status(404).json({ message: 'Invalid or expired invite code' });
+    }
+
+    // Expiry (audit P2-1): codes minted before inviteCodeExpiresAt existed
+    // have no expiry field and MUST keep working until regenerated, so a
+    // missing value is legacy-valid; only a stored, past expiry rejects.
+    if (invitation.inviteCodeExpiresAt && new Date(invitation.inviteCodeExpiresAt) < new Date()) {
+      return res.status(400).json({ message: 'This invite code has expired. Please ask for a new invite.' });
     }
 
     // Prevent joining your own circle
@@ -92,6 +118,7 @@ router.post('/join', auth, async (req, res) => {
     invitation.memberId = req.user.userId;
     invitation.status = 'active';
     invitation.inviteCode = null; // consumed — clear so it can't be reused
+    invitation.inviteCodeExpiresAt = null;
     await invitation.save();
 
     // Cross-Circle: determine the user's new role
@@ -123,7 +150,7 @@ router.post('/join', auth, async (req, res) => {
       await User.findByIdAndUpdate(req.user.userId, updates);
     }
 
-    const owner = await User.findById(invitation.ownerId).select('name profileEmoji');
+    const owner = await User.findById(invitation.ownerId).select('name profileEmoji avatar');
 
     // Notify other circle members that someone new joined
     const joiner = await User.findById(req.user.userId).select('name');
@@ -149,7 +176,7 @@ router.post('/join', auth, async (req, res) => {
 
     res.json({
       message: 'Successfully joined Care Circle',
-      owner: { name: owner.name, emoji: owner.profileEmoji }
+      owner: { name: owner.name, emoji: owner.profileEmoji, avatar: owner.avatar || null }
     });
   } catch (err) {
     console.error('Join circle error:', err);
@@ -198,7 +225,7 @@ router.put('/my-status', auth, async (req, res) => {
 // @route   PUT /api/circle/:id
 router.put('/:id', auth, async (req, res) => {
   try {
-    const { permissions, status } = req.body;
+    const { permissions, status, responderTier } = req.body;
 
     const member = await CareCircle.findOne({ _id: req.params.id, ownerId: req.user.userId });
     if (!member) {
@@ -207,6 +234,9 @@ router.put('/:id', auth, async (req, res) => {
 
     if (permissions) member.permissions = { ...member.permissions, ...permissions };
     if (status) member.status = status;
+    if (responderTier && ['primary', 'standard'].includes(responderTier)) {
+      member.responderTier = responderTier;
+    }
     await member.save();
 
     res.json({ message: 'Member updated', member });
@@ -224,7 +254,7 @@ router.get('/my-membership', auth, async (req, res) => {
     const memberships = await CareCircle.find({
       memberId: req.user.userId,
       status: { $in: ['active', 'paused'] }
-    }).populate('ownerId', 'name profileEmoji');
+    }).populate('ownerId', 'name profileEmoji avatar');
 
     if (!memberships.length) {
       return res.status(404).json({ message: 'No circle membership found' });
@@ -241,6 +271,7 @@ router.get('/my-membership', auth, async (req, res) => {
       warrior: m.ownerId ? {
         name: m.ownerId.name,
         emoji: m.ownerId.profileEmoji,
+        avatar: m.ownerId.avatar || null,
       } : null,
       isActiveView: user?.activeViewingId?.toString() === m.ownerId?._id?.toString(),
     }));
@@ -282,12 +313,12 @@ router.get('/roster', auth, async (req, res) => {
     }
 
     // Fetch the warrior (circle owner) so they appear in the roster
-    const owner = await User.findById(ctx.targetUserId).select('name profileEmoji');
+    const owner = await User.findById(ctx.targetUserId).select('name profileEmoji avatar');
 
     const members = await CareCircle.find({
       ownerId: ctx.targetUserId,
       status: { $in: ['active', 'paused'] },
-    }).populate('memberId', 'name profileEmoji');
+    }).populate('memberId', 'name profileEmoji avatar');
 
     // Build roster: warrior first, then all circle members
     const roster = [];
@@ -296,6 +327,7 @@ router.get('/roster', auth, async (req, res) => {
       roster.push({
         name: owner.name || 'Warrior',
         emoji: owner.profileEmoji || '💪',
+        avatar: owner.avatar || null,
         relationship: 'warrior',
         isYou: false,
         isWarrior: true,
@@ -306,6 +338,7 @@ router.get('/roster', auth, async (req, res) => {
       roster.push({
         name: m.memberId?.name || m.memberName,
         emoji: m.memberId?.profileEmoji || m.memberEmoji,
+        avatar: m.memberId?.avatar || null,
         relationship: m.relationship,
         isYou: m.memberId?._id.toString() === req.user.userId,
         isWarrior: false,

@@ -78,7 +78,8 @@ router.post('/', auth, async (req, res) => {
   try {
     const userId = req.user.userId;
     const user = await User.findById(userId).select('role');
-    if (user?.role === 'member') {
+    const WARRIOR_ROLES = ['warrior', 'hybrid', 'admin'];
+    if (!user || !WARRIOR_ROLES.includes(user.role)) {
       return res.status(403).json({ message: 'Only warriors can create challenges' });
     }
 
@@ -130,6 +131,21 @@ router.post('/:id/check', auth, async (req, res) => {
     }
 
     const now = new Date();
+    // Authorization: only the challenge owner or an active member of the
+    // owner's Care Circle may check progress. This endpoint reads the
+    // owner's glucose readings and mutates the challenge, and previously
+    // had no check — any logged-in user could read/mutate any challenge.
+    if (challenge.ownerId.toString() !== req.user.userId) {
+      const inCircle = await CareCircle.findOne({
+        ownerId: challenge.ownerId,
+        memberId: req.user.userId,
+        status: 'active'
+      });
+      if (!inCircle) {
+        return res.status(403).json({ message: 'You must be in the Care Circle to view this challenge' });
+      }
+    }
+
     const userId = challenge.ownerId;
 
     // Check if challenge expired

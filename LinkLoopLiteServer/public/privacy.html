@@ -11,17 +11,35 @@
 </head>
 <body>
   <h1>💚 LinkLoop — Privacy Policy</h1>
-  <p><strong>Effective Date:</strong> February 2026</p>
+  <p><strong>Effective Date:</strong> October 2026</p>
+  <p>LinkLoop is made by VibeCMD LLC. This policy describes what data LinkLoop handles, where it comes from, and the choices you have. LinkLoop helps people with Type 1 Diabetes and their families follow glucose data together.</p>
   <h2>What We Collect</h2>
-  <p>We collect the information you provide: your name, email or phone number, and glucose readings you manually log. We do not collect data from medical devices, health APIs, or any third-party health services. All data is self-entered by you.</p>
-  <h2>How We Use It</h2>
-  <p>Your data is used solely to provide the LinkLoop service — personal glucose journaling, Care Circle sharing, and pattern observations. We do not sell your data.</p>
-  <h2>Not a Medical Record</h2>
-  <p>Data stored in LinkLoop is your personal journal — it is not a medical record, and LinkLoop is not a healthcare provider or covered entity under HIPAA.</p>
+  <p><strong>Account information:</strong> your name, email address or phone number, and a password (stored only as a bcrypt hash, never in plain text).</p>
+  <p><strong>Glucose data:</strong> readings, timestamps, and trend information. Glucose data reaches LinkLoop only through sources you choose to connect or enter yourself:</p>
+  <ul>
+    <li><strong>Dexcom:</strong> if you connect a Dexcom account (Dexcom Share sign-in or Dexcom OAuth), our server retrieves readings from Dexcom on your behalf. Share credentials and OAuth tokens are encrypted before storage on our server.</li>
+    <li><strong>Nightscout:</strong> if you connect your own Nightscout site, our server reads readings from the address you provide, using the API secret you supply.</li>
+    <li><strong>Apple Health:</strong> if you enable HealthKit sync on iOS, readings are imported from Apple Health on your device.</li>
+    <li><strong>Manual entry:</strong> readings and notes you type in yourself.</li>
+  </ul>
+  <p><strong>Things you create in the app:</strong> mood logs, notes, treatment events, supply inventories, challenges, achievements, chat messages with your Care Circle, and alert settings.</p>
+  <p><strong>Device information for notifications:</strong> a push notification token so alerts and updates can reach your phone and Apple Watch. We do not use advertising trackers, and we do not include analytics SDKs that receive your health data.</p>
   <h2>Care Circle Sharing</h2>
-  <p>When you invite someone to your Care Circle, they can see glucose data you choose to share. You control permissions and can revoke access at any time.</p>
-  <h2>Data Storage</h2>
-  <p>Your data is stored securely on encrypted servers. Passwords are hashed and never stored in plain text.</p>
+  <p>LinkLoop is built around a Care Circle: people you invite (family, caregivers, school nurses) who can follow glucose data. Circle members see the glucose data, alerts, and messages for the person whose circle they belong to, according to the permissions set when they are invited. You can remove a member or revoke access at any time, and removal takes effect immediately.</p>
+  <h2>AI Features</h2>
+  <p>LinkLoop offers optional AI features (insights and "Ask Loop"), provided through Groq. These features work only after you accept the in-app AI consent. When you use them, summarized glucose statistics (such as averages, time in range, and patterns) and the questions you ask are sent to the AI provider to generate a response. Your Dexcom, Nightscout, or account credentials are never sent. AI output is informational only: it never provides insulin dosing or treatment advice. You can decline or withdraw consent at any time, and the rest of LinkLoop works without AI.</p>
+  <h2>How We Use Your Data</h2>
+  <p>Your data is used solely to operate LinkLoop: syncing and displaying glucose data, sending low/high/no-data alerts to you and your Care Circle, and generating the summaries you request. We do not sell your data. We do not use health data for advertising.</p>
+  <h2>Data Storage and Security</h2>
+  <p>Data travels over encrypted connections (HTTPS) and is stored on our server and database. Passwords are hashed. Credentials for connected services (Dexcom, Nightscout) are encrypted at rest on the server. On your phone, your sign-in token is stored in the iOS Keychain or Android Keystore. Like any online service, we cannot guarantee absolute security, but we design LinkLoop to collect and keep only what the service needs.</p>
+  <h2>Retention and Deletion</h2>
+  <p>Your data is kept while your account exists. You can permanently delete your account and all associated data (readings, alerts, messages, notes, challenges, and account details) from inside the app at any time: Profile, then Delete Account. Deletion is immediate and cannot be undone. You can also email us to request deletion.</p>
+  <h2>Families and Children</h2>
+  <p>LinkLoop is used by families managing a child's Type 1 Diabetes. Accounts are created and managed by an adult. Glucose data for a child is connected by the parent or guardian who manages that account, and is shared only with the Care Circle members that adult invites.</p>
+  <h2>Not a Medical Record</h2>
+  <p>Data stored in LinkLoop is personal health information you manage — it is not a medical record, and LinkLoop is not a healthcare provider or a covered entity under HIPAA.</p>
+  <h2>Changes</h2>
+  <p>If this policy changes in a meaningful way, we will update this page and the effective date above.</p>
   <h2>Contact</h2>
   <p>Questions? Email <a href="mailto:vibetech@vibecmd.net">vibetech@vibecmd.net</a></p>
 </body>

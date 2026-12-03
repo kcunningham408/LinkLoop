@@ -6,6 +6,7 @@ const User = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
 const { encryptPassword, getAccountId, getSessionId, syncUserViaShare } = require('../jobs/dexcomShareProvider');
 const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
+const { refreshTokenIfNeeded } = require('../utils/dexcomOAuth');
 
 const router = express.Router();
 
@@ -48,48 +49,8 @@ const TREND_ARROW_MAP = {
   unknown:        '→',
 };
 
-// ── Helper: refresh the access token if expired ────────────────────
-async function refreshTokenIfNeeded(user) {
-  if (!user.dexcom?.refreshToken) return false;
-
-  const now = new Date();
-  // Refresh 5 minutes before expiry
-  if (!user.dexcom.tokenExpiry) return true; // no expiry stored yet — assume still valid
-  const expiryBuffer = new Date(user.dexcom.tokenExpiry);
-  expiryBuffer.setMinutes(expiryBuffer.getMinutes() - 5);
-
-  if (now < expiryBuffer) return true; // still valid
-
-  try {
-    const response = await axios.post(`${DEXCOM_BASE}/v3/oauth2/token`, new URLSearchParams({
-      client_id:     DEXCOM_CLIENT_ID,
-      client_secret: DEXCOM_CLIENT_SECRET,
-      refresh_token: isCurrentCredential(user.dexcom.refreshToken)
-        ? decryptCredential(user.dexcom.refreshToken)
-        : user.dexcom.refreshToken,
-      grant_type:    'refresh_token',
-    }).toString(), {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
-
-    const { access_token, refresh_token, expires_in } = response.data;
-
-    user.dexcom.accessToken  = encryptCredential(access_token);
-    user.dexcom.refreshToken = encryptCredential(refresh_token);
-    user.dexcom.tokenExpiry  = new Date(Date.now() + expires_in * 1000);
-    await user.save();
-
-    return true;
-  } catch (err) {
-    console.error('Dexcom token refresh failed:', err.response?.data || err.message);
-    // Mark as disconnected — user will need to re-auth
-    user.dexcom.connected = false;
-    user.dexcom.accessToken = null;
-    user.dexcom.refreshToken = null;
-    await user.save();
-    return false;
-  }
-}
+// Token refresh lives in utils/dexcomOAuth.js (audit P1-4): one shared
+// single-flight helper used by both this route and jobs/dexcomSync.js.
 
 // ── 1.  GET /api/dexcom/auth  ──────────────────────────────────────
 // Returns the Dexcom OAuth login URL the mobile app should open

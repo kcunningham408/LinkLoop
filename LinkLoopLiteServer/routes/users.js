@@ -10,8 +10,12 @@ const Alert = require('../models/Alert');
 const MoodEntry = require('../models/MoodEntry');
 const Supply = require('../models/Supply');
 const Achievement = require('../models/Achievement');
+const Challenge = require('../models/Challenge');
+const CircleNote = require('../models/CircleNote');
+const TreatmentEvent = require('../models/TreatmentEvent');
 const { isPlainObject, pickBooleanFields } = require('../utils/validation');
 const { deliverEmailVerificationCode } = require('../services/passwordResetDelivery');
+const { getEntitlements } = require('../services/entitlements');
 
 const router = express.Router();
 const emailCodeLimiter = rateLimit({
@@ -50,6 +54,9 @@ router.get('/me', auth, async (req, res) => {
       responseProtocol: user.responseProtocol || null,
       sensorStatus: (user.sensorStatus?.until && new Date(user.sensorStatus.until) > new Date()) ? user.sensorStatus : null,
       patternFlag: user.patternFlag?.text ? user.patternFlag : null,
+      // Additive (overhaul C3): the caller's resolved entitlements.
+      // Informational only today — nothing gates on it.
+      entitlements: getEntitlements(user),
       createdAt: user.createdAt,
     });
   } catch (err) {
@@ -112,6 +119,28 @@ router.put('/me', auth, async (req, res) => {
         if (!['mgdl', 'mmol'].includes(settings.glucoseUnit)) return res.status(400).json({ message: 'Invalid glucose unit' });
         next.glucoseUnit = settings.glucoseUnit;
       }
+      if (settings.quietHours !== undefined) {
+        if (!isPlainObject(settings.quietHours)) return res.status(400).json({ message: 'Invalid quiet hours' });
+        const current = user.settings?.quietHours || {};
+        const quietHours = {
+          enabled: current.enabled ?? false,
+          start: current.start || '22:00',
+          end: current.end || '07:00',
+        };
+        if (settings.quietHours.enabled !== undefined) {
+          if (typeof settings.quietHours.enabled !== 'boolean') return res.status(400).json({ message: 'Quiet hours enabled must be a boolean' });
+          quietHours.enabled = settings.quietHours.enabled;
+        }
+        for (const key of ['start', 'end']) {
+          if (settings.quietHours[key] !== undefined) {
+            if (typeof settings.quietHours[key] !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.quietHours[key])) {
+              return res.status(400).json({ message: `Quiet hours ${key} must be HH:MM (00:00-23:59)` });
+            }
+            quietHours[key] = settings.quietHours[key];
+          }
+        }
+        next.quietHours = quietHours;
+      }
       const merged = { ...user.settings.toObject(), ...next };
       if (merged.lowThreshold >= merged.highThreshold) return res.status(400).json({ message: 'Low threshold must be below high threshold' });
       user.settings = merged;
@@ -120,7 +149,7 @@ router.put('/me', auth, async (req, res) => {
       if (!isPlainObject(pushPreferences)) return res.status(400).json({ message: 'Invalid notification preferences' });
       const next = pickBooleanFields(pushPreferences, [
         'glucoseAlerts', 'acknowledgments', 'alertResolved', 'newMessages',
-        'groupMessages', 'dailyInsights', 'overnightReports',
+        'groupMessages', 'dailyInsights', 'overnightReports', 'pumpBoluses',
       ]);
       user.pushPreferences = { ...user.pushPreferences.toObject(), ...next };
     }
@@ -293,12 +322,24 @@ router.delete('/me', auth, async (req, res) => {
     await Promise.all([
       GlucoseReading.deleteMany({ userId }),
       CareCircle.deleteMany({ $or: [{ ownerId: userId }, { memberId: userId }] }),
-      Message.deleteMany({ $or: [{ senderId: userId }, { recipientId: userId }] }),
+      // Message has no recipientId field; group chats are keyed by groupOwnerId.
+      // The old clause silently left the user's group messages behind.
+      Message.deleteMany({ $or: [{ senderId: userId }, { groupOwnerId: userId }] }),
       Alert.deleteMany({ userId }),
       MoodEntry.deleteMany({ userId }),
       Supply.deleteMany({ userId }),
       Achievement.deleteMany({ userId }),
+      Challenge.deleteMany({ ownerId: userId }),
+      CircleNote.deleteMany({ $or: [{ ownerId: userId }, { authorId: userId }] }),
+      TreatmentEvent.deleteMany({ userId }),
     ]);
+
+    // Clear other users' pointers at the deleted account so nobody keeps
+    // viewing (or being linked to) a user that no longer exists
+    await User.updateMany(
+      { $or: [{ activeViewingId: userId }, { linkedOwnerId: userId }] },
+      { $set: { activeViewingId: null, linkedOwnerId: null } }
+    );
 
     // Delete the user account itself
     await User.findByIdAndDelete(userId);

@@ -1,77 +1,37 @@
 const express = require('express');
-const axios = require('axios');
 const auth = require('../middleware/auth');
 const User = require('../models/User');
-const GlucoseReading = require('../models/GlucoseReading');
 const { checkGlucoseAlert } = require('../jobs/alertChecker');
-const { encryptCredential, decryptCredential, isCurrentCredential } = require('../services/credentialVault');
+const { encryptCredential } = require('../services/credentialVault');
+const {
+  normalizeNightscoutUrl,
+  fetchNightscoutStatus,
+  syncNightscoutForUser,
+} = require('../jobs/nightscoutClient');
 
 const router = express.Router();
-
-// ── Nightscout direction → LinkLoop trend mapping ────────────────────────────
-const DIRECTION_MAP = {
-  DoubleUp:       { trend: 'rising_fast',  arrow: '↑↑' },
-  SingleUp:       { trend: 'rising',       arrow: '↑'  },
-  FortyFiveUp:    { trend: 'rising',       arrow: '↗'  },
-  Flat:           { trend: 'stable',       arrow: '→'  },
-  FortyFiveDown:  { trend: 'falling',      arrow: '↘'  },
-  SingleDown:     { trend: 'falling',      arrow: '↓'  },
-  DoubleDown:     { trend: 'falling_fast', arrow: '↓↓' },
-  'NOT COMPUTABLE': { trend: 'stable',     arrow: '→'  },
-  'RATE OUT OF RANGE': { trend: 'stable',  arrow: '→'  },
-};
-
-function mapDirection(direction) {
-  return DIRECTION_MAP[direction] || { trend: 'stable', arrow: '→' };
-}
-
-// Normalise the user-provided URL (strip trailing slash, ensure https)
-// Blocks internal/private IPs to prevent SSRF attacks
-function normalizeUrl(url) {
-  let u = url.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-  try {
-    const parsed = new URL(u);
-    const hostname = parsed.hostname.toLowerCase();
-    // Block internal/private hosts
-    const BLOCKED = ['localhost', '127.0.0.1', '0.0.0.0', '169.254.169.254', '[::1]'];
-    if (BLOCKED.includes(hostname) ||
-        hostname.startsWith('192.168.') ||
-        hostname.startsWith('10.') ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
-        hostname.endsWith('.local') ||
-        hostname.endsWith('.internal')) {
-      return null;
-    }
-    return u;
-  } catch {
-    return null;
-  }
-}
 
 // ─── Connect ─────────────────────────────────────────────────────────────────
 // @route   POST /api/nightscout/connect
 // @desc    Save Nightscout URL + optional API secret, verify the site is reachable
 router.post('/connect', auth, async (req, res) => {
   try {
-    const { url, apiSecret } = req.body;
+    const { url, apiSecret, allowInsecureHttp } = req.body;
     if (!url) return res.status(400).json({ message: 'Nightscout URL is required' });
 
-    const nsUrl = normalizeUrl(url);
+    // HTTPS by default (audit P2-11); plain http needs the explicit opt-in,
+    // which is stored on the user's Nightscout config and honoured by both
+    // the manual sync and the background sync job from then on.
+    const allowHttp = allowInsecureHttp === true;
+    const nsUrl = normalizeNightscoutUrl(url, { allowInsecureHttp: allowHttp });
     if (!nsUrl) {
       return res.status(400).json({ message: 'Invalid Nightscout URL' });
     }
 
     // Verify the site is reachable by hitting the status endpoint
-    const headers = {};
-    if (apiSecret) headers['api-secret'] = apiSecret;
-
     try {
-      const check = await axios.get(`${nsUrl}/api/v1/status.json`, {
-        headers,
-        timeout: 10000,
-      });
-      if (!check.data || !check.data.status) {
+      const data = await fetchNightscoutStatus(nsUrl, apiSecret);
+      if (!data || !data.status) {
         return res.status(400).json({ message: 'Site responded but does not look like a Nightscout instance' });
       }
     } catch (err) {
@@ -87,6 +47,7 @@ router.post('/connect', auth, async (req, res) => {
       'nightscout.url': nsUrl,
       'nightscout.apiSecret': apiSecret ? encryptCredential(apiSecret) : null,
       'nightscout.connected': true,
+      'nightscout.allowInsecureHttp': allowHttp,
     });
 
     res.json({ message: 'Nightscout connected', url: nsUrl });
@@ -125,76 +86,26 @@ router.post('/sync', auth, async (req, res) => {
       return res.status(400).json({ message: 'Nightscout is not connected' });
     }
 
-    const nsUrl = user.nightscout.url;
-    const headers = {};
-    if (user.nightscout.apiSecret) {
-      const apiSecret = isCurrentCredential(user.nightscout.apiSecret)
-        ? decryptCredential(user.nightscout.apiSecret)
-        : user.nightscout.apiSecret;
-      headers['api-secret'] = apiSecret;
-      if (!isCurrentCredential(user.nightscout.apiSecret)) {
-        user.nightscout.apiSecret = encryptCredential(apiSecret);
-        await user.save();
-      }
-    }
+    // Fetch, validate, dedupe and store via the shared client — the same
+    // code the background Nightscout sync job runs (jobs/nightscoutClient.js)
+    const result = await syncNightscoutForUser(user);
 
-    // Fetch up to 36 most recent SGV entries (~3 hours of 5-min readings)
-    const { data: entries } = await axios.get(`${nsUrl}/api/v1/entries/sgv.json`, {
-      headers,
-      params: { count: 36 },
-      timeout: 15000,
-    });
-
-    if (!Array.isArray(entries) || entries.length === 0) {
+    if (result.entriesCount === 0) {
       return res.json({ message: 'No new readings', synced: 0 });
     }
 
-    // Find the most recent existing nightscout reading to avoid duplicates
-    const lastExisting = await GlucoseReading.findOne({
-      userId: req.user.userId,
-      source: 'nightscout',
-    }).sort({ timestamp: -1 });
-
-    const cutoff = lastExisting ? new Date(lastExisting.timestamp).getTime() : 0;
-
-    // Build new readings (only those newer than our last saved one)
-    const newReadings = [];
-    for (const entry of entries) {
-      const ts = entry.dateString ? new Date(entry.dateString) : new Date(entry.date);
-      if (ts.getTime() <= cutoff) continue;
-
-      const { trend, arrow } = mapDirection(entry.direction);
-      newReadings.push({
-        userId: req.user.userId,
-        value: entry.sgv,
-        trend,
-        trendArrow: arrow,
-        source: 'nightscout',
-        timestamp: ts,
-      });
-    }
-
-    if (newReadings.length > 0) {
-      await GlucoseReading.insertMany(newReadings);
-
+    if (result.synced > 0) {
       // Auto-check alerts for the latest synced reading
-      const latest = newReadings.reduce((a, b) => (new Date(a.timestamp) > new Date(b.timestamp) ? a : b));
-      checkGlucoseAlert(req.user.userId, latest.value).catch(err =>
+      checkGlucoseAlert(req.user.userId, result.latest.value).catch(err =>
         console.error('[Nightscout] Alert check failed:', err.message));
     }
 
-    // Update lastSync timestamp
-    await User.findByIdAndUpdate(req.user.userId, {
-      'nightscout.lastSync': new Date(),
-    });
-
-    const latestValue = newReadings.length > 0
-      ? newReadings.reduce((a, b) => (new Date(a.timestamp) > new Date(b.timestamp) ? a : b)).value
-      : null;
-
-    res.json({ message: `Synced ${newReadings.length} readings`, synced: newReadings.length, latestValue });
+    res.json({ message: `Synced ${result.synced} readings`, synced: result.synced, latestValue: result.latestValue });
   } catch (err) {
     console.error('Nightscout sync error:', err);
+    if (err.code === 'INVALID_NIGHTSCOUT_URL') {
+      return res.status(400).json({ message: 'Invalid Nightscout URL' });
+    }
     if (err.response?.status === 401) {
       return res.status(401).json({ message: 'Nightscout returned 401 — your API secret may have changed' });
     }
@@ -211,6 +122,7 @@ router.delete('/disconnect', auth, async (req, res) => {
       'nightscout.apiSecret': null,
       'nightscout.connected': false,
       'nightscout.lastSync': null,
+      'nightscout.allowInsecureHttp': false,
     });
     res.json({ message: 'Nightscout disconnected' });
   } catch (err) {

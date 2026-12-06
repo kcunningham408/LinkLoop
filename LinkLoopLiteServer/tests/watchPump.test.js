@@ -1,8 +1,11 @@
 'use strict';
 /**
  * Watch token renewal and watch pump reads.
- *   - watch tokens now last 7 days and renew via POST /api/watch/refresh,
- *     capped 30 days after the last phone exchange (authAt);
+ *   - watch tokens now last 7 days and renew via POST /api/watch/refresh
+ *     on a rolling basis with no absolute age cap (authAt is kept for the
+ *     record; revocation is via authTokenVersion only);
+ *   - the refresh endpoint accepts an expired watch token whose signature
+ *     and tokenVersion still verify (refreshAuth);
  *   - a watch token may GET /pump/status for its bound patient only.
  */
 const { describe, test } = require('node:test');
@@ -14,13 +17,17 @@ process.env.JWT_SECRET = 'test-secret';
 
 const pass = (req, res, next) => next();
 let userDoc = { _id: 'warrior', authTokenVersion: 3 };
+let userLookupError = null;
 let resolved = { targetUserId: 'warrior' };
 let pumpDoc = null;
 const resolveCalls = [];
 
 stubModule('middleware/auth.js', pass);
 stubModule('models/User.js', {
-  findById: () => ({ select: async () => userDoc }),
+  findById: () => ({ select: async () => {
+    if (userLookupError) throw userLookupError;
+    return userDoc;
+  } }),
 });
 stubModule('middleware/viewingContext.js', {
   resolveViewingContext: async (userId, viewAs) => {
@@ -41,7 +48,7 @@ function watchReq(overrides = {}) {
   return {
     tokenScope: 'watch',
     watchPatientId: 'warrior',
-    user: { userId: 'warrior', authAt: Math.floor(Date.now() / 1000) - 3600 },
+    user: { userId: 'warrior', tokenVersion: 3, authAt: Math.floor(Date.now() / 1000) - 3600 },
     ...overrides,
   };
 }
@@ -86,22 +93,90 @@ describe('POST /watch/refresh', () => {
     assert.equal(res.statusCode, 403);
   });
 
-  test('stops renewing 30 days after the last phone exchange', async () => {
+  test('keeps renewing past 30 days after the last phone exchange (rolling renewal)', async () => {
+    userDoc = { _id: 'warrior', authTokenVersion: 3 };
     const res = makeRes();
     await refresh(
-      watchReq({ user: { userId: 'warrior', authAt: Math.floor(Date.now() / 1000) - 31 * 24 * 3600 } }),
+      watchReq({ user: { userId: 'warrior', tokenVersion: 3, authAt: Math.floor(Date.now() / 1000) - 90 * 24 * 3600 } }),
       res
     );
-    assert.equal(res.statusCode, 401);
+    assert.equal(res.statusCode, 200);
+    const claims = jwt.verify(res.body.watchToken, process.env.JWT_SECRET);
+    assert.equal(claims.scope, 'watch');
+    assert.equal(claims.tokenVersion, 3);
   });
 
   test('a member watch is refused once the circle membership is gone', async () => {
     userDoc = { _id: 'member', authTokenVersion: 0 };
     resolved = { targetUserId: 'member' };
     const res = makeRes();
-    await refresh(watchReq({ watchPatientId: 'warrior', user: { userId: 'member', authAt: Math.floor(Date.now() / 1000) } }), res);
+    await refresh(watchReq({ watchPatientId: 'warrior', user: { userId: 'member', tokenVersion: 0, authAt: Math.floor(Date.now() / 1000) } }), res);
     assert.equal(res.statusCode, 403);
     resolved = { targetUserId: 'warrior' };
+  });
+
+  test('does not renew a token revoked after refresh authentication', async () => {
+    userDoc = { _id: 'warrior', authTokenVersion: 4 };
+    const res = makeRes();
+    await refresh(watchReq(), res);
+    assert.equal(res.statusCode, 401);
+    userDoc = { _id: 'warrior', authTokenVersion: 3 };
+  });
+});
+
+describe('refreshAuth (POST /watch/refresh gate)', () => {
+  const refreshAuth = watchRouter.refreshAuth;
+  const runAuth = async (token) => {
+    const req = { header: () => (token ? `Bearer ${token}` : undefined) };
+    const res = makeRes();
+    let passed = false;
+    await refreshAuth(req, res, () => { passed = true; });
+    return { req, res, passed };
+  };
+  const watchClaims = (overrides = {}) => ({
+    userId: 'warrior', sub: 'warrior', scope: 'watch', purpose: 'watch',
+    patientId: 'warrior', tokenVersion: 3, authAt: Math.floor(Date.now() / 1000) - 40 * 24 * 3600,
+    ...overrides,
+  });
+
+  test('accepts an expired watch token whose version still matches', async () => {
+    userDoc = { _id: 'warrior', authTokenVersion: 3 };
+    const expired = jwt.sign(watchClaims(), process.env.JWT_SECRET, { expiresIn: '-1h' });
+    const { req, res, passed } = await runAuth(expired);
+    assert.equal(passed, true);
+    assert.equal(res.statusCode, 200);
+    assert.equal(req.tokenScope, 'watch');
+    assert.equal(req.watchPatientId, 'warrior');
+  });
+
+  test('rejects an expired watch token after a version bump (password reset / sign-out-everywhere)', async () => {
+    userDoc = { _id: 'warrior', authTokenVersion: 4 };
+    const expired = jwt.sign(watchClaims(), process.env.JWT_SECRET, { expiresIn: '-1h' });
+    const { res, passed } = await runAuth(expired);
+    assert.equal(passed, false);
+    assert.equal(res.statusCode, 401);
+    userDoc = { _id: 'warrior', authTokenVersion: 3 };
+  });
+
+  test('rejects a full account token and a bad signature', async () => {
+    userDoc = { _id: 'warrior', authTokenVersion: 3 };
+    const full = jwt.sign({ userId: 'warrior', tokenVersion: 3 }, process.env.JWT_SECRET);
+    assert.equal((await runAuth(full)).res.statusCode, 401);
+    const forged = jwt.sign(watchClaims(), 'a-different-secret');
+    assert.equal((await runAuth(forged)).res.statusCode, 401);
+    assert.equal((await runAuth(null)).res.statusCode, 401);
+  });
+
+  test('reports a temporary user lookup failure without rejecting the token', async () => {
+    userLookupError = new Error('database unavailable');
+    try {
+      const token = jwt.sign(watchClaims(), process.env.JWT_SECRET, { expiresIn: '-1h' });
+      const { res, passed } = await runAuth(token);
+      assert.equal(passed, false);
+      assert.equal(res.statusCode, 503);
+    } finally {
+      userLookupError = null;
+    }
   });
 });
 

@@ -24,12 +24,16 @@ const router = express.Router();
 //
 // Sync reliability: a 24-hour token expired whenever the phone app was not
 // opened for a day, leaving the watch signed out. The token now lasts 7 days
-// and a still-valid watch token can renew itself (POST /api/watch/refresh),
-// but never past WATCH_TOKEN_MAX_AGE_MS from the last phone exchange, so a
-// copied token cannot be kept alive forever.
+// and a watch token can renew itself (POST /api/watch/refresh) on a rolling
+// basis with NO absolute age cap: renewal only ends when the token is
+// revoked, which happens exactly when authTokenVersion moves (password
+// reset or sign-out-everywhere, checked in the refresh auth below and in
+// middleware/auth.js for every other route). The refresh endpoint also
+// accepts an EXPIRED watch token (signature still verified), so a watch
+// that slept past its 7 days recovers on its own instead of demanding a
+// phone re-pairing; revocation via tokenVersion is what keeps that safe.
 const WATCH_TOKEN_LIFETIME = '7d';
 const WATCH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const WATCH_TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 // The ONLY endpoints a watch-scoped token may call — the exact set the watch
 // app uses with its token (from the Swift sources): glucose reads for the
 // bound patient, the active-alert list, and one-tap alert acknowledge.
@@ -181,24 +185,66 @@ router.post('/exchange-token', exchangeLimiter, auth, async (req, res) => {
   }
 });
 
+// Auth for POST /refresh ONLY. Differs from middleware/auth.js in one way:
+// an expired watch token is accepted (signature and tokenVersion still
+// verified against the account's current authTokenVersion), because the
+// whole point of the endpoint is to recover a lapsed watch without the
+// phone. Non-watch tokens are rejected here; every other route keeps using
+// the standard middleware, where expiry still means 401.
+async function refreshAuth(req, res, next) {
+  const authHeader = req.header('Authorization');
+  if (!authHeader) {
+    return res.status(401).json({ message: 'No token, authorization denied' });
+  }
+  const parts = authHeader.split(' ');
+  if (parts.length !== 2 || parts[0] !== 'Bearer') {
+    return res.status(401).json({ message: 'Invalid token format' });
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(parts[1], process.env.JWT_SECRET, { ignoreExpiration: true });
+  } catch (err) {
+    return res.status(401).json({ message: 'Token is not valid' });
+  }
+  if (decoded.scope !== 'watch' && decoded.purpose !== 'watch') {
+    return res.status(401).json({ message: 'Token is not valid' });
+  }
+  try {
+    const user = await User.findById(decoded.userId).select('authTokenVersion');
+    if (!user || (decoded.tokenVersion ?? 0) !== (user.authTokenVersion ?? 0)) {
+      return res.status(401).json({ message: 'Token is not valid' });
+    }
+  } catch (err) {
+    console.error('Watch refresh authentication error:', err);
+    return res.status(503).json({ message: 'Watch authentication temporarily unavailable' });
+  }
+  req.user = decoded;
+  req.tokenScope = 'watch';
+  req.watchPatientId = decoded.patientId ? String(decoded.patientId) : null;
+  return next();
+}
+
 // @route   POST /api/watch/refresh
-// @desc    Renew a still-valid watch token without the phone. Keeps the
-//          original patient binding and the original authAt, so the chain
-//          ends WATCH_TOKEN_MAX_AGE_MS after the last phone exchange.
-// @access  Private (watch-scoped token only)
-router.post('/refresh', exchangeLimiter, auth, async (req, res) => {
+// @desc    Renew a watch token without the phone. Rolling renewal with no
+//          absolute age cap: keeps the original patient binding and the
+//          original authAt (when the phone last exchanged), and ends only
+//          when the token is revoked via authTokenVersion (password reset
+//          / sign-out-everywhere) or the patient binding stops resolving.
+// @access  Private (watch-scoped token only; an expired one is accepted —
+//          see refreshAuth)
+router.post('/refresh', exchangeLimiter, refreshAuth, async (req, res) => {
   try {
     if (req.tokenScope !== 'watch' || !req.watchPatientId) {
       return res.status(403).json({ message: 'Only watch tokens can be refreshed' });
     }
-    const authAtSec = Number(req.user.authAt) || Number(req.user.iat) || 0;
-    if (!authAtSec || Date.now() - authAtSec * 1000 > WATCH_TOKEN_MAX_AGE_MS) {
-      return res.status(401).json({ message: 'Watch token needs a phone sync' });
-    }
+    const authAtSec = Number(req.user.authAt) || Number(req.user.iat) || Math.floor(Date.now() / 1000);
     const user = await User.findById(req.user.userId)
       .select('authTokenVersion activeViewingId linkedOwnerId');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+    if ((req.user.tokenVersion ?? 0) !== (user.authTokenVersion ?? 0)) {
+      return res.status(401).json({ message: 'Token is not valid' });
     }
     // The bound patient must still be reachable: the account itself, or a
     // circle the account is still an active member of.
@@ -220,6 +266,7 @@ router.post('/refresh', exchangeLimiter, auth, async (req, res) => {
 });
 
 router.watchScopeGuard = watchScopeGuard;
+router.refreshAuth = refreshAuth;
 router.mintWatchToken = mintWatchToken;
 router.denyWatchScope = denyWatchScope;
 router.requireWatchPatientSelf = requireWatchPatientSelf;

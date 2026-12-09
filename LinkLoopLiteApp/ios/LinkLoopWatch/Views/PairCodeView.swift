@@ -2,38 +2,64 @@ import SwiftUI
 
 struct PairCodeView: View {
     @EnvironmentObject var glucoseManager: GlucoseManager
+    @EnvironmentObject var connectivityManager: ConnectivityManager
     @State private var code: String = ""
     @State private var isSubmitting = false
     @State private var errorMessage: String? = nil
+    @State private var showRecoveryCode = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Image(systemName: "applewatch.and.arrow.forward")
-                    .font(.system(size: 36))
-                    .foregroundColor(.blue)
+            VStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(Color.blue.opacity(0.16)).frame(width: 66, height: 66)
+                    Circle().stroke(Color.cyan.opacity(0.5), lineWidth: 1).frame(width: 58, height: 58)
+                    Image(systemName: "applewatch.radiowaves.left.and.right")
+                        .font(.system(size: 28, weight: .semibold)).foregroundStyle(.cyan)
+                }
 
-                Text("Pair Watch")
-                    .font(.system(size: 16, weight: .bold))
+                Text("Connect LinkLoop")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
 
-                Text("Open LinkLoop on iPhone,\ngo to Settings → Watch\nand enter the code below")
+                Text("Keep this screen open, then approve your Watch from LinkLoop on iPhone.")
                     .font(.system(size: 11))
-                    .foregroundColor(.gray)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
-                // Code entry
-                TextField("000000", text: $code)
-                    .font(.system(size: 28, weight: .bold, design: .monospaced))
-                    .multilineTextAlignment(.center)
-                    .focused($isFocused)
-                    .onChange(of: code) { newValue in
-                        // Only allow digits, max 6
-                        let filtered = String(newValue.filter { $0.isNumber }.prefix(6))
-                        if filtered != newValue {
-                            code = filtered
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini).tint(.cyan)
+                    Text(connectivityManager.isPhoneReachable ? "iPhone found · awaiting approval" : "Looking for your iPhone…")
+                }
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.cyan)
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(Color.cyan.opacity(0.1), in: Capsule())
+
+                Button(showRecoveryCode ? "Hide recovery code" : "Use recovery code") {
+                    showRecoveryCode.toggle()
+                    isFocused = showRecoveryCode
+                }
+                .font(.system(size: 11))
+                .buttonStyle(.plain)
+                .foregroundColor(.secondary)
+
+                if showRecoveryCode {
+                    TextField("000000", text: $code)
+                        .font(.system(size: 28, weight: .bold, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .focused($isFocused)
+                        .onChange(of: code) { _, newValue in
+                            let filtered = String(newValue.filter { $0.isNumber }.prefix(6))
+                            if filtered != newValue { code = filtered }
                         }
+
+                    Button(action: { Task { await submitCode() } }) {
+                        if isSubmitting { ProgressView() } else { Text("Connect") }
                     }
+                    .disabled(code.count != 6 || isSubmitting)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+                }
 
                 if let error = errorMessage {
                     Text(error)
@@ -42,24 +68,11 @@ struct PairCodeView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                Button(action: {
-                    Task { await submitCode() }
-                }) {
-                    if isSubmitting {
-                        ProgressView()
-                    } else {
-                        Text("Connect")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                }
-                .disabled(code.count != 6 || isSubmitting)
-                .buttonStyle(.borderedProminent)
-                .tint(.blue)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9).padding(.bottom, 8)
         }
         .onAppear {
-            isFocused = true
+            connectivityManager.requestToken()
         }
     }
 
@@ -108,9 +121,10 @@ struct PairCodeView: View {
                 let token = json["token"] as? String
             {
 
-                // Save the token and user info
+                // Save the token and user info — via the pairing writer,
+                // the one unconditional token replace (explicit approval).
                 await MainActor.run {
-                    glucoseManager.setAuthToken(token)
+                    glucoseManager.acceptPairedToken(token)
                 }
 
                 // Apply role + thresholds from response

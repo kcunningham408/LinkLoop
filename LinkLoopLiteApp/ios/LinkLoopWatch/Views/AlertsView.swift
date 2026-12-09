@@ -2,51 +2,124 @@ import SwiftUI
 
 struct AlertsView: View {
     @EnvironmentObject var glucoseManager: GlucoseManager
+    @State private var ackInFlight: String? = nil
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Image(systemName: "bell.badge.fill")
-                    .foregroundColor(.orange)
-                Text("Alerts")
-                    .font(.system(size: 14, weight: .semibold))
-            }
+        ScrollView {
+            VStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "bell.badge.fill")
+                        .foregroundColor(.orange)
+                    Text("Alerts")
+                        .font(.system(size: 14, weight: .semibold))
+                }
 
-            if glucoseManager.activeAlertCount > 0 {
-                VStack(spacing: 6) {
-                    ForEach(0..<min(glucoseManager.activeAlertCount, 3), id: \.self) { i in
-                        HStack {
-                            Circle()
-                                .fill(Color.orange)
-                                .frame(width: 8, height: 8)
-                            Text("Active alert")
-                                .font(.system(size: 12))
-                                .foregroundColor(.white)
-                            Spacer()
+                if glucoseManager.activeAlerts.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 32))
+                            .foregroundColor(.green)
+                        Text("No active alerts")
+                            .font(.system(size: 13))
+                            .foregroundColor(.gray)
+                    }
+                    .padding(.top, 16)
+                } else {
+                    ForEach(glucoseManager.activeAlerts) { alert in
+                        AlertCard(
+                            alert: alert,
+                            isAcking: ackInFlight == alert.id
+                        ) {
+                            ackInFlight = alert.id
+                            Task {
+                                _ = await glucoseManager.acknowledgeAlert(alert)
+                                ackInFlight = nil
+                            }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange.opacity(0.15))
-                        .cornerRadius(8)
                     }
                 }
-                .padding(.horizontal, 4)
+            }
+            .padding(.vertical, 4)
+            .padding(.horizontal, 4)
+        }
+        .onAppear {
+            Task { await glucoseManager.refreshAll() }
+        }
+    }
+}
 
-                Text("Open iPhone for details")
+// MARK: - Alert Card
+
+struct AlertCard: View {
+    let alert: WatchAlert
+    let isAcking: Bool
+    let onAcknowledge: () -> Void
+
+    private var accentColor: Color {
+        switch alert.severity {
+        case "critical": return .red
+        case "urgent": return .orange
+        default: return .yellow
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(alert.emoji)
+                    .font(.system(size: 13))
+                Text(alert.shortLabel)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(accentColor)
+                Spacer()
+                if let value = alert.glucoseValue {
+                    Text(GlucoseUnit.format(value))
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
+                        .foregroundColor(accentColor)
+                }
+            }
+
+            if let date = alert.date {
+                Text(date, style: .relative)
                     .font(.system(size: 10))
                     .foregroundColor(.gray)
-            } else {
-                VStack(spacing: 8) {
+            }
+
+            if alert.isAcknowledged, let ack = alert.acknowledgments?.last {
+                HStack(spacing: 3) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 32))
+                        .font(.system(size: 10))
                         .foregroundColor(.green)
-                    Text("No active alerts")
-                        .font(.system(size: 13))
-                        .foregroundColor(.gray)
+                    Text("\(ack.userName ?? "Someone") has it")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.green)
+                        .lineLimit(1)
                 }
-                .padding(.top, 16)
+            } else {
+                Button(action: onAcknowledge) {
+                    HStack(spacing: 4) {
+                        if isAcking {
+                            ProgressView()
+                                .scaleEffect(0.6)
+                        } else {
+                            Image(systemName: "hand.raised.fill")
+                                .font(.system(size: 11))
+                        }
+                        Text("I've got this")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .background(accentColor.opacity(0.25))
+                    .foregroundColor(accentColor)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+                .disabled(isAcking)
             }
         }
-        .padding(.vertical, 4)
+        .padding(8)
+        .background(accentColor.opacity(0.1))
+        .cornerRadius(10)
     }
 }

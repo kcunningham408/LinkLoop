@@ -23,22 +23,37 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.7.0</string>
+	<string>2.2.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.vibecmd.linkloop</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>linkloop</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
-	<string>70</string>
+	<string>235</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>LinkLoop reads blood glucose data from Apple Health to share with your Care Circle when your iPhone is not nearby.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>LinkLoop does not write health data, but includes HealthKit for future glucose relay features.</string>
-	<key>RCTNewArchEnabled</key>
-	<true/>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>4</integer>
 	</array>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>self-care</string>
+	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.vibecmd.linkloop</string>
+	<key>WKRunsIndependentlyOfCompanionApp</key>
+	<true/>
 </dict>
 </plist>

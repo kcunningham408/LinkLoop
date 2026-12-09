@@ -1,31 +1,15 @@
+import './config/fontScaling';
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DarkTheme, NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { CardStyleInterpolators, createStackNavigator } from '@react-navigation/stack';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { ActivityIndicator, Dimensions, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from './config/haptics';
-
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('screen');
-
-// ============ BACKGROUND PICKER — change BG_INDEX to preview (0-4) ============
-const BG_INDEX = 0;
-const BG_OPTIONS = [
-  // 0 — LL-Midnight: premium deep navy, single smooth ramp (calm, no banding)
-  { name: 'LLMidnight',   colors: ['#060B1C', '#0A1330', '#0D1A3E', '#0A1330', '#060B1C'], locs: [0, 0.3, 0.55, 0.8, 1] },
-  // 1 — LL-Navy: official LinkLoop deep blue (T1D awareness color)
-  { name: 'LLNavy',       colors: ['#0F1F40', '#0D1B3E', '#0F2248', '#0D1B3E', '#0F1F40'], locs: [0, 0.25, 0.5, 0.75, 1] },
-  // 2 — LL-Navy deep
-  { name: 'LLNavyDeep',   colors: ['#0A1828', '#0F1F40', '#0D1B3E', '#0F1F40', '#0A1828'], locs: [0, 0.3, 0.5, 0.7, 1] },
-];
-const BG = BG_OPTIONS[BG_INDEX];
-// ==============================================================================
 
 const TransparentTheme = {
   ...DarkTheme,
@@ -35,11 +19,14 @@ const TransparentTheme = {
 // Import context
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BadgeProvider, useBadges } from './context/BadgeContext';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { ThemeProvider, useDesign } from './context/ThemeContext';
+import { T, themed } from './config/themeMap';
+import { HeaderHomeButton } from './components/ScreenHeader';
 import { ToastProvider } from './context/ToastContext';
-import { ViewingProvider, useViewing } from './context/ViewingContext';
+import { ViewingProvider } from './context/ViewingContext';
 
 // Import screens
+import DemoBanner from './components/DemoBanner';
 import HealthDisclaimer from './components/HealthDisclaimer';
 import OfflineBanner from './components/OfflineBanner';
 import AchievementsScreen from './screens/AchievementsScreen';
@@ -57,9 +44,14 @@ import InsightsScreen from './screens/InsightsScreen';
 import LoginScreen from './screens/LoginScreen';
 import MessagesScreen from './screens/MessagesScreen';
 import MoodScreen from './screens/MoodScreen';
+import OnboardingScreen, { checkNeedsOnboarding, markOnboardingComplete } from './screens/OnboardingScreen';
 import ProfileScreen from './screens/ProfileScreen';
 import EmailRequiredScreen from './screens/EmailRequiredScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import { PUMP_FEATURE_ENABLED } from './services/pump/featureFlag';
+import PumpScreen from './screens/PumpScreen';
+import SharedPumpScreen from './screens/SharedPumpScreen';
+import PumpConnectScreen from './screens/PumpConnectScreen';
 import SiriShortcutsScreen from './screens/SiriShortcutsScreen';
 import SuppliesScreen from './screens/SuppliesScreen';
 import WatchSyncScreen from './screens/WatchSyncScreen';
@@ -77,239 +69,140 @@ const linking = {
       Main: {
         screens: {
           Home: 'home',
-          CGM: 'glucose/check',
+          Circle: 'circle',
         },
       },
+      CGMDetail: 'glucose/check',
+      Messages: 'messages',
       Insights: 'insights',
       AskLoop: 'askloop',
       GlucoseStory: 'story',
+      ...(PUMP_FEATURE_ENABLED ? { Pump: 'pump', PumpConnect: 'pump/connect' } : {}),
       Alerts: 'alerts',
+      Profile: 'profile',
+      Settings: 'settings',
+      WatchSync: 'watch',
+      Supplies: 'supplies',
+      Mood: 'mood',
+      Challenges: 'challenges',
+      Achievements: 'achievements',
+      WeeklyReport: 'weekly-report',
+      DexcomConnect: 'dexcom',
+      SiriShortcuts: 'siri',
+      SharedPump: 'shared-pump',
     },
   },
 };
 
 // ── Shared tab icon with Loop Blue active-glow pip ─────────────────
 function TabIcon({ iconName, focusedIconName, focused, color }) {
+  const { p } = useDesign();
   return (
-    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-      <Ionicons name={focused ? focusedIconName : iconName} size={22} color={color} />
-      {focused && (
-        <View style={{
-          width: 4, height: 4, borderRadius: 2,
-          backgroundColor: '#4A7CFF', marginTop: 2,
-          shadowColor: '#4A7CFF', shadowOpacity: 0.9, shadowRadius: 6,
-          elevation: 3,
-        }} />
-      )}
+    <View style={[styles.tabIcon, focused && { backgroundColor: p.ink, shadowColor: p.mode === 'night' ? '#000' : '#2A2112', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 5 } }]}>
+      <Ionicons name={focused ? focusedIconName : iconName} size={21} color={focused ? p.inkOnInk : color} />
     </View>
   );
 }
 
-function MainTabs() {
-  const { palette } = useTheme();
-  const { unreadCount } = useBadges();
-  const insets = useSafeAreaInsets();
-  return (
-    <Tab.Navigator
-      sceneContainerStyle={{ backgroundColor: 'transparent' }}
-      screenListeners={{ tabPress: () => haptic.light() }}
-      screenOptions={({ route }) => {
-        return {
-          lazy: false,
-          tabBarActiveTintColor: '#4A7CFF',
-          tabBarInactiveTintColor: 'rgba(255,255,255,0.55)',
-          tabBarStyle: [styles.tabBar, { bottom: 16 + insets.bottom }],
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-          tabBarBackground: () => (
-            Platform.OS === 'ios' ? (
-              <BlurView intensity={95} tint="dark" style={StyleSheet.absoluteFill} />
-            ) : (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,18,36,0.98)' }]} />
-            )
-          ),
-          headerStyle: {
-            backgroundColor: 'transparent',
-            shadowColor: 'transparent',
-            elevation: 0,
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: { fontWeight: 'bold' },
-        };
-      }}
-    >
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{
-          headerShown: false,
-          title: 'LinkLoop',
-          tabBarLabel: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="home-outline" focusedIconName="home" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="CGM"
-        component={CGMScreen}
-        options={{
-          headerShown: false,
-          title: 'My Glucose',
-          tabBarLabel: 'CGM',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="pulse-outline" focusedIconName="pulse" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Circle"
-        component={CareCircleScreen}
-        options={{
-          headerShown: false,
-          title: 'Care Circle',
-          tabBarLabel: 'Circle',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="people-outline" focusedIconName="people" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Messages"
-        component={MessagesScreen}
-        options={{
-          headerShown: false,
-          title: 'Messages',
-          tabBarLabel: 'Messages',
-          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="chatbubbles-outline" focusedIconName="chatbubbles" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{
-          headerShown: false,
-          title: 'My Profile',
-          tabBarLabel: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="settings-outline" focusedIconName="settings" focused={focused} color={color} />
-          ),
-        }}
-      />
-    </Tab.Navigator>
-  );
+function LoopTabIcon(props) {
+  return <TabIcon {...props} iconName="sparkles-outline" focusedIconName="sparkles" />;
 }
 
-// Loop Member tab nav — sees the warrior's CGM data, can chat & get alerts
-function LoopMemberTabs() {
-  const { palette } = useTheme();
+function tabOptions(insets, p) {
+  const night = p.mode === 'night';
+  return {
+    lazy: false,
+    tabBarActiveTintColor: p.ink,
+    tabBarInactiveTintColor: p.inkSoft,
+    // A floating pill: inset from the screen edges with a layered shadow.
+    tabBarStyle: {
+      height: 70,
+      marginHorizontal: 16,
+      marginBottom: Math.max(insets.bottom, 12),
+      paddingTop: 8,
+      paddingBottom: 8,
+      borderRadius: 35,
+      borderTopWidth: 0,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: night ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.9)',
+      backgroundColor: night ? '#24211A' : '#FBF8F0',
+      shadowColor: night ? '#000' : '#2A2112',
+      shadowOpacity: night ? 0.6 : 0.22,
+      shadowRadius: 24,
+      shadowOffset: { width: 0, height: 14 },
+      elevation: 0,
+    },
+    tabBarItemStyle: { borderRadius: 28 },
+    tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+    tabBarAllowFontScaling: false,
+    headerStyle: { backgroundColor: T('#17191C', 'background') },
+    headerTintColor: T('#F4F7F0', 'text'),
+    headerTitleStyle: { fontWeight: 'bold' },
+  };
+}
+
+function MainTabs() {
   const { alertCount, unreadCount } = useBadges();
   const insets = useSafeAreaInsets();
+  const careCount = alertCount + unreadCount;
+  const { p } = useDesign();
+
   return (
     <Tab.Navigator
-      sceneContainerStyle={{ backgroundColor: 'transparent' }}
       screenListeners={{ tabPress: () => haptic.light() }}
-      screenOptions={({ route }) => {
-        return {
-          lazy: false,
-          tabBarActiveTintColor: '#4A7CFF',
-          tabBarInactiveTintColor: 'rgba(255,255,255,0.55)',
-          tabBarStyle: [styles.tabBar, { bottom: 16 + insets.bottom }],
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-          tabBarBackground: () => (
-            Platform.OS === 'ios' ? (
-              <BlurView intensity={95} tint="dark" style={StyleSheet.absoluteFill} />
-            ) : (
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(8,18,36,0.98)' }]} />
-            )
-          ),
-          headerStyle: {
-            backgroundColor: 'transparent',
-            shadowColor: 'transparent',
-            elevation: 0,
-          },
-          headerTintColor: '#fff',
-          headerTitleStyle: { fontWeight: 'bold' },
-        };
-      }}
+      screenOptions={{ ...tabOptions(insets, p), headerShown: false, sceneStyle: { backgroundColor: p.bg } }}
     >
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{
-          headerShown: false,
-          title: 'Dashboard',
-          tabBarLabel: 'Dashboard',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="grid-outline" focusedIconName="grid" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Alerts"
-        component={AlertsScreen}
-        options={{
-          headerShown: false,
-          title: 'CGM Alerts',
-          tabBarLabel: 'Alerts',
-          tabBarBadge: alertCount > 0 ? alertCount : undefined,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="notifications-outline" focusedIconName="notifications" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Circle"
-        component={CareCircleScreen}
-        options={{
-          headerShown: false,
-          title: 'Care Circle',
-          tabBarLabel: 'Circle',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="people-outline" focusedIconName="people" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Messages"
-        component={MessagesScreen}
-        options={{
-          headerShown: false,
-          title: 'Messages',
-          tabBarLabel: 'Messages',
-          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="chatbubbles-outline" focusedIconName="chatbubbles" focused={focused} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{
-          headerShown: false,
-          title: 'My Profile',
-          tabBarLabel: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon iconName="person-outline" focusedIconName="person" focused={focused} color={color} />
-          ),
-        }}
-      />
+      <Tab.Screen name="Home" component={HomeScreen} options={{
+        tabBarLabel: 'Today',
+        tabBarIcon: (props) => <TabIcon {...props} iconName="home-outline" focusedIconName="home" />,
+      }} />
+      <Tab.Screen name="Circle" component={CareCircleScreen} options={{
+        tabBarLabel: 'Care',
+        tabBarBadge: careCount > 0 ? careCount : undefined,
+        tabBarIcon: (props) => <TabIcon {...props} iconName="people-outline" focusedIconName="people" />,
+      }} />
+      <Tab.Screen name="AskLoop" component={AskLoopScreen} options={{
+        tabBarLabel: 'Ask Loop',
+        tabBarIcon: (props) => <LoopTabIcon {...props} />,
+      }} />
     </Tab.Navigator>
   );
 }
 
 function AppNavigator() {
-  const { isAuthenticated, isLoading, user } = useAuth();
-  const { showMemberTabs } = useViewing();
+  const { isAuthenticated, isLoading, user, isDemo } = useAuth();
+  const { p } = useDesign();
+  // B1 onboarding gate: null = still checking, true = funnel needed.
+  const [needsOnboarding, setNeedsOnboarding] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isAuthenticated || !user) {
+      setNeedsOnboarding(false);
+      return undefined;
+    }
+    if (isDemo) {
+      // Demo explores the full app directly — never the setup funnel.
+      setNeedsOnboarding(false);
+      return undefined;
+    }
+    setNeedsOnboarding(null);
+    checkNeedsOnboarding(user)
+      .then((needed) => { if (!cancelled) setNeedsOnboarding(needed); })
+      .catch(() => { if (!cancelled) setNeedsOnboarding(false); });
+    return () => { cancelled = true; };
+  }, [isAuthenticated, isDemo, user?.id, user?.email]);
+
+  const completeOnboarding = async () => {
+    await markOnboardingComplete(user);
+    setNeedsOnboarding(false);
+  };
 
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
         <Text style={styles.loadingLogo}>∞ LinkLoop</Text>
-        <ActivityIndicator size="large" color="#4A90D9" />
+        <ActivityIndicator size="large" color={T("#5EA8E8", 'text')} />
       </View>
     );
   }
@@ -318,10 +211,24 @@ function AppNavigator() {
     return <EmailRequiredScreen />;
   }
 
+  if (isAuthenticated && needsOnboarding === null) {
+    // Brief gate check (flag + connection status) — avoid flashing the
+    // tabs at a brand-new user before routing them into setup.
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingLogo}>∞ LinkLoop</Text>
+        <ActivityIndicator size="large" color={T("#5EA8E8", 'text')} />
+      </View>
+    );
+  }
+
   return (
     <Stack.Navigator screenOptions={{
       headerShown: false,
-      cardStyle: { backgroundColor: 'transparent' },
+      // Opaque cards: a transparent card left the Home screen underneath
+      // showing through every pushed screen (its profile button appeared
+      // behind each header's Home pill).
+      cardStyle: { backgroundColor: p.bg },
       cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
       transitionSpec: {
         open: { animation: 'timing', config: { duration: 200 } },
@@ -329,19 +236,57 @@ function AppNavigator() {
       },
     }}>
       {isAuthenticated ? (
+        needsOnboarding ? (
+        <>
+          <Stack.Screen name="Onboarding">
+            {(props) => <OnboardingScreen {...props} onComplete={completeOnboarding} />}
+          </Stack.Screen>
+          <Stack.Screen
+            name="DexcomConnect"
+            component={DexcomConnectScreen}
+            options={{
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="Settings"
+            component={SettingsScreen}
+            options={{
+              headerShown: false,
+              title: 'Settings',
+              headerStyle: { backgroundColor: 'transparent' },
+              headerTintColor: T('#fff', 'text'),
+              headerTitleStyle: { fontWeight: 'bold' },
+            }}
+          />
+        </>
+        ) : (
         <>
           <Stack.Screen
             name="Main"
-            component={showMemberTabs ? LoopMemberTabs : MainTabs}
+            component={MainTabs}
+          />
+          <Stack.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
+          <Stack.Screen
+            name="CGMDetail"
+            component={CGMScreen}
+            options={{
+              headerShown: true,
+              title: 'Glucose Timeline',
+              headerRight: () => <HeaderHomeButton />,
+              headerStyle: { backgroundColor: T('#081328', 'background') },
+              headerTintColor: T('#fff', 'text'),
+              headerTitleStyle: { fontWeight: '700' },
+            }}
           />
           <Stack.Screen
             name="Messages"
             component={MessagesScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Messages',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -349,10 +294,10 @@ function AppNavigator() {
             name="Supplies"
             component={SuppliesScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'My Supplies',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -362,7 +307,7 @@ function AppNavigator() {
             options={{
               headerShown: true,
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -373,7 +318,7 @@ function AppNavigator() {
               headerShown: true,
               title: 'Care Circle Group',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -381,10 +326,10 @@ function AppNavigator() {
             name="Alerts"
             component={AlertsScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'CGM Alerts',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -392,10 +337,10 @@ function AppNavigator() {
             name="Insights"
             component={InsightsScreen}
             options={{
-              headerShown: true,
-              title: 'AI Insights',
+              headerShown: false,
+              title: 'Insights',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -403,10 +348,10 @@ function AppNavigator() {
             name="Mood"
             component={MoodScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Mood & Notes',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -417,14 +362,39 @@ function AppNavigator() {
               headerShown: false,
             }}
           />
+          {PUMP_FEATURE_ENABLED && (
+          <Stack.Screen
+            name="Pump"
+            component={PumpScreen}
+            options={{
+              headerShown: false,
+            }}
+          />
+          )}
+          {PUMP_FEATURE_ENABLED && (
+          <Stack.Screen
+            name="SharedPump"
+            component={SharedPumpScreen}
+            options={{ headerShown: false }}
+          />
+          )}
+          {PUMP_FEATURE_ENABLED && (
+          <Stack.Screen
+            name="PumpConnect"
+            component={PumpConnectScreen}
+            options={{
+              headerShown: false,
+            }}
+          />
+          )}
           <Stack.Screen
             name="WatchSync"
             component={WatchSyncScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Apple Watch',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -432,10 +402,10 @@ function AppNavigator() {
             name="Settings"
             component={SettingsScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Settings',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -443,10 +413,10 @@ function AppNavigator() {
             name="Achievements"
             component={AchievementsScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Achievements',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -454,10 +424,10 @@ function AppNavigator() {
             name="AskLoop"
             component={AskLoopScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Ask Loop',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -465,10 +435,10 @@ function AppNavigator() {
             name="SiriShortcuts"
             component={SiriShortcutsScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: Platform.OS === 'ios' ? 'Siri Shortcuts' : 'Voice Shortcuts',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -476,10 +446,10 @@ function AppNavigator() {
             name="WeeklyReport"
             component={WeeklyReportScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Weekly Report',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -487,10 +457,10 @@ function AppNavigator() {
             name="GlucoseStory"
             component={GlucoseStoryScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Glucose Story',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
@@ -498,14 +468,15 @@ function AppNavigator() {
             name="Challenges"
             component={ChallengesScreen}
             options={{
-              headerShown: true,
+              headerShown: false,
               title: 'Challenges',
               headerStyle: { backgroundColor: 'transparent' },
-              headerTintColor: '#fff',
+              headerTintColor: T('#fff', 'text'),
               headerTitleStyle: { fontWeight: 'bold' },
             }}
           />
         </>
+        )
       ) : (
         <Stack.Screen name="Login" component={LoginScreen} />
       )}
@@ -513,33 +484,8 @@ function AppNavigator() {
   );
 }
 
-function AnimatedBackground() {
-  // Premium & simple: one calm static gradient + a single ambient brand glow
-  // at the top. (Replaced two infinite Animated loops that constantly
-  // color-shifted the background — quieter visuals, less battery.)
-  return (
-    <>
-      {/* Base static gradient */}
-      <LinearGradient
-        colors={BG.colors}
-        locations={BG.locs}
-        style={styles.bgGradient}
-      />
-      {/* Ambient Loop-Blue glow bleeding down from the top */}
-      <LinearGradient
-        colors={['rgba(74,124,255,0.14)', 'rgba(74,124,255,0.05)', 'transparent']}
-        locations={[0, 0.35, 1]}
-        style={styles.bgTopGlow}
-        pointerEvents="none"
-      />
-      {/* Faint vignette at the bottom to ground the floating tab bar */}
-      <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.35)']}
-        style={styles.bgBottomVignette}
-        pointerEvents="none"
-      />
-    </>
-  );
+function AppBackground() {
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: T('#101214', 'background') }]} />;
 }
 
 export default function App() {
@@ -575,7 +521,7 @@ export default function App() {
       if (!url || !navigationRef.isReady()) return;
       if (url.includes('glucose/log')) {
         // Navigate to CGM screen — the log modal param triggers the add reading modal
-        navigationRef.navigate('Main', { screen: 'CGM', params: { openAddModal: true } });
+        navigationRef.navigate('CGMDetail', { openAddModal: true });
       }
     };
     const sub = Linking.addEventListener('url', handleDeepLink);
@@ -594,15 +540,7 @@ export default function App() {
         <ViewingProvider>
           <BadgeProvider>
           <ToastProvider>
-          <View style={[styles.root, { backgroundColor: BG.colors[0] }]}>
-            <AnimatedBackground />
-            <NavigationContainer ref={navigationRef} theme={TransparentTheme} linking={linking}>
-              <StatusBar style="light" backgroundColor={BG.colors[0]} />
-              <AppNavigator />
-              <HealthDisclaimer />
-            </NavigationContainer>
-            <OfflineBanner />
-          </View>
+          <ThemedShell />
           </ToastProvider>
           </BadgeProvider>
         </ViewingProvider>
@@ -613,69 +551,76 @@ export default function App() {
   );
 }
 
-// Global error boundary — catches JS crashes and shows the error in production
+// Everything below the providers. Keyed by design mode so the whole
+// navigation tree remounts, and every screen re-reads the palette, when
+// the user switches Ivory / Night.
+function ThemedShell() {
+  const { p, mode } = useDesign();
+  return (
+    <View key={mode} style={[styles.root, { backgroundColor: p.bg }]}>
+      <AppBackground />
+      <NavigationContainer ref={navigationRef} theme={TransparentTheme} linking={linking}>
+        <StatusBar style={p.statusBar} backgroundColor={p.bg} />
+        <AppNavigator />
+        <HealthDisclaimer />
+      </NavigationContainer>
+      <OfflineBanner />
+      <DemoBanner />
+    </View>
+  );
+}
+
+// Global error boundary — catches JS crashes and shows a friendly
+// recovery screen (B14). Raw error details are development-only: in
+// production the user sees a calm message and a reload button, never a
+// stack trace. Tapping reload resets the boundary state and re-renders
+// the app tree.
 import { Component, createElement } from 'react';
 class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { hasError: false, error: null }; }
   static getDerivedStateFromError(error) { return { hasError: true, error }; }
   componentDidCatch(error, info) { console.error('ErrorBoundary caught:', error, info); }
+  handleReload = () => { this.setState({ hasError: false, error: null }); };
   render() {
     if (this.state.hasError) {
-      return createElement(View, { style: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1a0000', padding: 30 } },
-        createElement(Text, { style: { color: '#ff4444', fontSize: 20, fontWeight: 'bold', marginBottom: 16 } }, 'App Error'),
-        createElement(Text, { style: { color: '#ffaaaa', fontSize: 14, textAlign: 'center' } },
-          String(this.state.error?.message || this.state.error)),
-        createElement(Text, { style: { color: '#ff8888', fontSize: 12, marginTop: 10, textAlign: 'center' } },
-          String(this.state.error?.stack || '').slice(0, 500))
-      );
+      const children = [
+        createElement(Text, { key: 'mark', style: { color: T('#5EA8E8', 'text'), fontSize: 52, fontWeight: '900', marginBottom: 10 } }, '∞'),
+        createElement(Text, { key: 'title', style: { color: T('#FFFFFF', 'text'), fontSize: 22, fontWeight: '800', marginBottom: 10, textAlign: 'center' } }, 'Something went wrong'),
+        createElement(Text, { key: 'body', style: { color: T('rgba(255,255,255,0.65)', 'text'), fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 26 } },
+          'The app hit a snag. Your data is safe — tap below to reload.'),
+        createElement(TouchableOpacity, {
+          key: 'reload',
+          onPress: this.handleReload,
+          accessibilityRole: 'button',
+          accessibilityLabel: 'Reload the app',
+          style: { backgroundColor: T('#5EA8E8', 'background'), borderRadius: 14, paddingVertical: 14, paddingHorizontal: 34 },
+        }, createElement(Text, { style: { color: T('#FFFFFF', 'text'), fontSize: 16, fontWeight: '800' } }, 'Tap to reload')),
+      ];
+      if (__DEV__ && this.state.error) {
+        children.push(
+          createElement(Text, { key: 'devmsg', style: { color: T('#FFB648', 'text'), fontSize: 12, marginTop: 22, textAlign: 'center' } },
+            String(this.state.error?.message || this.state.error)),
+          createElement(Text, { key: 'devstack', style: { color: T('rgba(255,255,255,0.4)', 'text'), fontSize: 10, marginTop: 8, textAlign: 'center' } },
+            String(this.state.error?.stack || '').slice(0, 500))
+        );
+      }
+      return createElement(View, { style: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: T('#05070D', 'background'), padding: 30 } }, children);
     }
     return this.props.children;
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   root: { flex: 1 },
-  bgGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: SCREEN_W,
-    height: SCREEN_H,
-  },
-  bgTopGlow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: SCREEN_W,
-    height: SCREEN_H * 0.45,
-  },
-  bgBottomVignette: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    width: SCREEN_W,
-    height: 180,
-  },
   tabBar: {
-    position: 'absolute',
-    bottom: 16,
-    left: 20,
-    right: 20,
-    height: 66,
-    borderRadius: 33,
-    borderTopWidth: 0,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(7,13,28,0.94)',
-    paddingBottom: 8,
-    paddingTop: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.45,
-    shadowRadius: 30,
-    elevation: 18,
-    overflow: 'hidden',
+    backgroundColor: '#17191C',
+    borderTopColor: '#2C3136',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 5,
+    elevation: 0,
   },
+  tabIcon: { width: 42, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tabIconSelected: { backgroundColor: 'rgba(128,128,128,0.16)' },
   tabBarLight: {
     position: 'absolute',
     left: 0,
@@ -703,8 +648,8 @@ const styles = StyleSheet.create({
     color: '#fff',
     marginBottom: 22,
     letterSpacing: -0.8,
-    textShadowColor: 'rgba(74,124,255,0.45)',
+    textShadowColor: 'rgba(94,168,232,0.45)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 24,
   },
-});
+}));

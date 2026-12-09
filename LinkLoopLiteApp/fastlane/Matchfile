@@ -1,0 +1,20 @@
+# fastlane match for LinkLoop App Store distribution (team CT3KS56744).
+# NOTE: Requires one-time setup to activate:
+#   1. Set git_url below to a private git repo you own
+#   2. Run:  fastlane match init
+#   3. Run:  fastlane match appstore   (signs in with your Apple ID)
+# Then profiles/certs live in that repo and stay in sync automatically,
+# instead of relying on manually copied .mobileprovision files.
+
+storage_mode("git")
+# git_url("git@github.com:you/linkloop-certs.git")
+
+type("appstore")
+team_id("CT3KS56744")
+
+app_identifier([
+  "com.vibecmd.linkloop",
+  "com.vibecmd.linkloop.widgets",
+  "com.vibecmd.linkloop.watchkitapp",
+  "com.vibecmd.linkloop.watchkitapp.widgets",
+])

@@ -1,12 +1,14 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import {
-    ActivityIndicator, Alert, Modal, RefreshControl, ScrollView,
+    ActivityIndicator, Alert, Modal, Platform, RefreshControl, ScrollView,
     StyleSheet, Text,
     TouchableOpacity, View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
+import { ClipboardIcon, FireIcon, TrophyIcon } from '../components/ScreenIcons';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
@@ -14,11 +16,12 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { challengesAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const STATUS_COLORS = {
-  active: { bg: '#1C2E1A', border: '#4CAF50', text: '#4CAF50', label: '🟢 Active' },
-  completed: { bg: '#1A2E2A', border: '#4A90D9', text: '#4A90D9', label: '🎉 Completed' },
-  failed: { bg: '#2E1A1A', border: '#FF6B6B', text: '#FF6B6B', label: '⏰ Expired' },
-  cancelled: { bg: '#1E1E32', border: '#666', text: '#B0B0B0', label: '❌ Cancelled' },
+  active: { bg: T('#1C2E1A', 'text'), border: T('#9AA3AD', 'text'), text: T('#9AA3AD', 'text'), label: '🟢 Active' },
+  completed: { bg: T('#1A2E2A', 'text'), border: T('#5EA8E8', 'text'), text: T('#5EA8E8', 'text'), label: '🎉 Completed' },
+  failed: { bg: T('#2E1A1A', 'text'), border: T('#CC2222', 'text'), text: T('#CC2222', 'text'), label: '⏰ Expired' },
+  cancelled: { bg: T('#1A1D20', 'text'), border: T('#666', 'text'), text: T('#B0B0B0', 'text'), label: '❌ Cancelled' },
 };
 
 const CHEER_EMOJIS = ['🎉', '🔥', '💪', '⭐', '👏', '🙌', '❤️', '🏆'];
@@ -45,7 +48,7 @@ export default function ChallengesScreen() {
       setChallenges(challengeData.challenges || []);
       setStats(challengeData.stats || null);
     } catch (err) {
-      console.log('Challenges load error:', err);
+      // challenges load failed — UI shows empty state
     }
 
     // Load templates separately so a challenge fetch error doesn't block templates
@@ -54,7 +57,7 @@ export default function ChallengesScreen() {
         const templateData = await challengesAPI.getTemplates();
         setTemplates(templateData.templates || []);
       } catch (err) {
-        console.log('Templates load error:', err);
+        // templates load failed — section stays hidden
       }
     }
 
@@ -148,7 +151,8 @@ export default function ChallengesScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[accent]} tintColor={accent} />}
       >
         <ScreenHeader
-          title="🏆 Challenges"
+          title="Challenges"
+          icon={<TrophyIcon size={26} tint={accent} />}
           subtitle={isMember ? "Cheer on your warrior's goals" : 'Set goals, track progress, earn wins'}
         />
 
@@ -163,11 +167,11 @@ export default function ChallengesScreen() {
                   <GlassCard>
                     <View style={styles.statsRow}>
                       <View style={styles.statItem}>
-                        <Text style={[styles.statValue, { color: '#4CAF50' }]}>{stats.completed}</Text>
+                        <Text style={[styles.statValue, { color: T('#9AA3AD', 'text') }]}>{stats.completed}</Text>
                         <Text style={styles.statLabel}>Won</Text>
                       </View>
                       <View style={styles.statItem}>
-                        <Text style={[styles.statValue, { color: '#FF6B6B' }]}>{stats.failed}</Text>
+                        <Text style={[styles.statValue, { color: T('#CC2222', 'text') }]}>{stats.failed}</Text>
                         <Text style={styles.statLabel}>Expired</Text>
                       </View>
                       <View style={styles.statItem}>
@@ -175,7 +179,7 @@ export default function ChallengesScreen() {
                         <Text style={styles.statLabel}>Active</Text>
                       </View>
                       <View style={styles.statItem}>
-                        <Text style={[styles.statValue, { color: '#FF7B93' }]}>{stats.winRate}%</Text>
+                        <Text style={[styles.statValue, { color: T('#CC2222', 'text') }]}>{stats.winRate}%</Text>
                         <Text style={styles.statLabel}>Win Rate</Text>
                       </View>
                     </View>
@@ -187,11 +191,13 @@ export default function ChallengesScreen() {
               {!isMember && (
                 <FadeIn delay={stagger(1, 80)}>
                   <TouchableOpacity
-                    style={[styles.createBtn, { backgroundColor: accent }]}
+                    style={styles.createBtn}
                     onPress={() => { haptic.medium(); setShowCreate(true); }}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.createBtnText}>+ New Challenge</Text>
+                    <LinearGradient colors={[accent, accent + 'CC']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.createBtnGradient}>
+                      <Text style={styles.createBtnText}>+ New Challenge</Text>
+                    </LinearGradient>
                   </TouchableOpacity>
                 </FadeIn>
               )}
@@ -199,7 +205,7 @@ export default function ChallengesScreen() {
               {/* Active Challenges */}
               {activeChallenges.length > 0 && (
                 <>
-                  <Text style={styles.sectionTitle}>🔥 Active Challenges</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}><FireIcon size={16} tint={T("#CC2222", 'text')} /><Text style={[styles.sectionTitle, { marginLeft: 6, marginBottom: 0 }]}>Active Challenges</Text></View>
                   {activeChallenges.map((challenge, i) => (
                     <FadeIn key={challenge._id} delay={stagger(i + 2, 80)}>
                       <ChallengeCard
@@ -221,7 +227,7 @@ export default function ChallengesScreen() {
               {challenges.length === 0 && (
                 <FadeIn delay={stagger(2, 80)}>
                   <View style={styles.emptyState}>
-                    <Text style={styles.emptyEmoji}>🏆</Text>
+                    <TrophyIcon size={50} tint={T("#5EA8E8", 'text')} />
                     <Text style={styles.emptyTitle}>
                       {isMember ? 'No Challenges Yet' : 'Start Your First Challenge'}
                     </Text>
@@ -237,7 +243,7 @@ export default function ChallengesScreen() {
               {/* Past Challenges */}
               {pastChallenges.length > 0 && (
                 <>
-                  <Text style={styles.sectionTitle}>📋 Past Challenges</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}><ClipboardIcon size={14} tint={T("#8E8E93", 'text')} /><Text style={[styles.sectionTitle, { marginLeft: 6, marginBottom: 0 }]}>Past Challenges</Text></View>
                   {pastChallenges.map((challenge, i) => (
                     <FadeIn key={challenge._id} delay={stagger(i + activeChallenges.length + 3, 60)}>
                       <ChallengeCard
@@ -258,6 +264,7 @@ export default function ChallengesScreen() {
       {/* Create Challenge Modal */}
       <Modal visible={showCreate} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
+          
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Start a Challenge</Text>
@@ -308,7 +315,7 @@ function ChallengeCard({ challenge, accent, isMember, isPast, checking, cheering
   const hasCheered = challenge.cheers?.length > 0;
 
   return (
-    <View style={[styles.challengeCard, { backgroundColor: statusStyle.bg, borderLeftColor: statusStyle.border }]}>
+    <GlassCard accent={statusStyle.border} glow={challenge.status === 'active'} style={{ marginBottom: 14 }}>
       {/* Header */}
       <View style={styles.challengeHeader}>
         <Text style={styles.challengeEmoji}>{challenge.emoji}</Text>
@@ -382,32 +389,32 @@ function ChallengeCard({ challenge, accent, isMember, isPast, checking, cheering
           )}
           {isMember && onCheer && (
             <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: '#FF7B93', backgroundColor: 'rgba(255,123,147,0.08)' }]}
+              style={[styles.actionBtn, { borderColor: T('#CC2222', 'border'), backgroundColor: T('rgba(255,123,147,0.08)', 'background') }]}
               onPress={onCheer}
               disabled={cheering}
             >
               {cheering ? (
-                <ActivityIndicator size="small" color="#FF7B93" />
+                <ActivityIndicator size="small" color={T("#CC2222", 'text')} />
               ) : (
-                <Text style={[styles.actionBtnText, { color: '#FF7B93' }]}>🎉 Cheer!</Text>
+                <Text style={[styles.actionBtnText, { color: T('#CC2222', 'text') }]}>🎉 Cheer!</Text>
               )}
             </TouchableOpacity>
           )}
           {!isMember && onCancel && (
             <TouchableOpacity
-              style={[styles.actionBtn, { borderColor: '#FF6B6B' }]}
+              style={[styles.actionBtn, { borderColor: T('#CC2222', 'border') }]}
               onPress={onCancel}
             >
-              <Text style={[styles.actionBtnText, { color: '#FF6B6B' }]}>Cancel</Text>
+              <Text style={[styles.actionBtnText, { color: T('#CC2222', 'text') }]}>Cancel</Text>
             </TouchableOpacity>
           )}
         </View>
       )}
-    </View>
+    </GlassCard>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, paddingBottom: 40 },
 
@@ -418,7 +425,8 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', marginTop: 4 },
 
   // Create button
-  createBtn: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginVertical: 16 },
+  createBtn: { borderRadius: 14, overflow: 'hidden', marginVertical: 16 },
+  createBtnGradient: { paddingVertical: 16, alignItems: 'center', borderRadius: 14 },
   createBtnText: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff' },
 
   // Section title
@@ -443,14 +451,14 @@ const styles = StyleSheet.create({
   progressSection: { marginBottom: 10 },
   progressInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   progressText: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)' },
-  daysLeft: { fontSize: TYPE.sm, color: '#FF7B93', fontWeight: TYPE.bold },
-  progressBarBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 4, marginBottom: 4 },
+  daysLeft: { fontSize: TYPE.sm, color: '#CC2222', fontWeight: TYPE.bold },
+  progressBarBg: { height: 8, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 4, marginBottom: 4 },
   progressBarFill: { height: 8, borderRadius: 4 },
   progressPct: { fontSize: TYPE.xs, fontWeight: TYPE.bold, textAlign: 'right' },
 
   // Cheers
   cheersRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 },
-  cheerBubble: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
+  cheerBubble: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   cheerEmoji: { fontSize: TYPE.lg },
   cheerName: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', marginTop: 1 },
   cheerMore: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)' },
@@ -462,7 +470,7 @@ const styles = StyleSheet.create({
 
   // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: 'rgba(10,18,40,0.96)', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '80%', padding: 20, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  modalContent: { backgroundColor: 'rgba(16,18,20,0.96)', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '80%', padding: 20, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   modalTitle: { fontSize: TYPE.xxl, fontWeight: TYPE.bold, color: '#fff' },
   modalClose: { fontSize: TYPE.h2, color: 'rgba(255,255,255,0.45)', padding: 8 },
@@ -477,4 +485,4 @@ const styles = StyleSheet.create({
   templateTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginBottom: 2 },
   templateDesc: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', lineHeight: 18, marginBottom: 4 },
   templateMeta: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.40)' },
-});
+}));

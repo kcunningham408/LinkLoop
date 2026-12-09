@@ -1,7 +1,7 @@
 {
   "cli": {
     "version": ">= 3.0.0",
-    "appVersionSource": "remote"
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -25,10 +25,10 @@
         "EXPO_PUBLIC_API_URL": "https://linkloop-9l3x.onrender.com/api"
       },
       "ios": {
-        "autoIncrement": true
+        "autoIncrement": false
       },
       "android": {
-        "autoIncrement": true
+        "autoIncrement": false
       }
     }
   },
@@ -40,7 +40,7 @@
         "appleTeamId": "CT3KS56744"
       },
       "android": {
-        "serviceAccountKeyPath": "./google-service-account.json",
+        "serviceAccountKeyPath": "${GOOGLE_SERVICE_ACCOUNT_KEY_PATH}",
         "track": "internal"
       }
     }

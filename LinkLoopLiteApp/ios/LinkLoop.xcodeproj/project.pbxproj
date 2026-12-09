@@ -7,121 +7,154 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01F5E961ED6F47E2BB16B3D7 /* ComplicationPushManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F88F10F4DB4DC6AF6FCE68 /* ComplicationPushManager.swift */; };
+		C3A1000000000000000000A1 /* GlucoseUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2000000000000000000A1 /* GlucoseUnit.swift */; };
+		C3A1000000000000000000A2 /* LocalLowAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2000000000000000000A2 /* LocalLowAlert.swift */; };
+		C3A1000000000000000000B1 /* ReloadLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2000000000000000000B1 /* ReloadLedger.swift */; };
+		C3A1000000000000000000A3 /* SyncHealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B2000000000000000000A3 /* SyncHealthView.swift */; };
+		0656DE1C26B84E85BA9D48A5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DFD117698A547C49D357BC2 /* SettingsView.swift */; };
+		0A720A37119648779FD4B839 /* LinkLoopShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F366C58BEE48C790E62F30 /* LinkLoopShortcuts.swift */; };
+		13A23A1073EB4498AD83FB48 /* LinkLoopWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E500F72DC764F6ABA1A8C64 /* LinkLoopWidgetBridge.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
-		24AF550C69154884E1BC88DF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1530AD7E1ABC6E707EC517E4 /* PrivacyInfo.xcprivacy */; };
+		2C2A1C4232DBFF17D73D4464 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 07F841148430472B8E101912 /* PrivacyInfo.xcprivacy */; };
+		2F11CB738899483D8CADEA74 /* LinkLoopWidgetBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 161C111658BE4F1D9FE47806 /* LinkLoopWidgetBridge.m */; };
+		2F61B5AB8B204D0DBDBD336B /* GlucoseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F120CB3AA424C859E05A08C /* GlucoseManager.swift */; };
+		35E7D85314BA4370A536B89F /* WatchSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A2DE558D76492794273B7D /* WatchSessionManager.swift */; };
+		36AA469322B94853984DF79A /* LinkLoopWatchWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B22A57C137F3421D973A4288 /* LinkLoopWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3A8E211DC9D548E1BB5A5B60 /* ConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E7DBA44EA148908F432DD3 /* ConnectivityManager.swift */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
-		874E86FA1D6B9818B118C7E4 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F6D8E094FF0E0BBA4B94EE7D /* WatchConnectivity.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
-		AA000001WATCH000000000030 /* LinkLoopWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000010 /* LinkLoopWatchApp.swift */; };
-		AA000001WATCH000000000031 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000011 /* ContentView.swift */; };
-		AA000001WATCH000000000032 /* GlucoseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000012 /* GlucoseView.swift */; };
-		AA000001WATCH000000000033 /* GraphView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000013 /* GraphView.swift */; };
-		AA000001WATCH000000000034 /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000014 /* AlertsView.swift */; };
-		AA000001WATCH000000000035 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000015 /* SettingsView.swift */; };
-		AA000001WATCH000000000036 /* GlucoseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000016 /* GlucoseManager.swift */; };
-		AA000001WATCH000000000037 /* ConnectivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000017 /* ConnectivityManager.swift */; };
-		AA000001WATCH000000000038 /* GlucoseModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000018 /* GlucoseModels.swift */; };
-		AA000001WATCH000000000039 /* Color+LinkLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000019 /* Color+LinkLoop.swift */; };
-		AA000001WATCH00000000003A /* PairCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH00000000001A /* PairCodeView.swift */; };
-		AA000001WATCH00000000003B /* HealthKitRelayManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH00000000001B /* HealthKitRelayManager.swift */; };
-		AA000001WATCH00000000003E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA000001WATCH00000000001E /* WidgetKit.framework */; };
-		AA000001WATCH000000000040 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000020 /* Assets.xcassets */; };
-		AA000001WATCH000000000041 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000023 /* PrivacyInfo.xcprivacy */; };
-		AA000001WATCH000000000063 /* LinkLoopWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AA000001WATCH000000000001 /* LinkLoopWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		AAWIDGET000000000000000080 /* LinkLoopWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAWIDGET000000000000000010 /* LinkLoopWatchWidgets.swift */; };
-		AAWIDGET000000000000000081 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA000001WATCH00000000001E /* WidgetKit.framework */; };
-		AAWIDGET000000000000000082 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AAWIDGET000000000000000011 /* SwiftUI.framework */; };
-		AAWIDGET000000000000000084 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA000001WATCH00000000001C /* HealthKit.framework */; };
-		AAWIDGET000000000000000083 /* LinkLoopWatchWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AAWIDGET000000000000000001 /* LinkLoopWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		B75DD7E4CD111A7BACB5C67A /* libPods-LinkLoop.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D858C8913A35F39C559DB06 /* libPods-LinkLoop.a */; };
+		498386DE9C8146F5ACAB9BE7 /* LinkLoopWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41CFD620B4649CAAF92E381 /* LinkLoopWatchApp.swift */; };
+		49E08B2D4E2D4277A7DD320B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 07F841148430472B8E101912 /* PrivacyInfo.xcprivacy */; };
+		4CE4E0DB53334E7E94AFB971 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2AC63806CAF3470495AE54ED /* HealthKit.framework */; };
+		57088E225D8A4249AB807F47 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 26D653D59504412DACD26F76 /* Assets.xcassets */; };
+		6490AD4CFCC64CC0A4662ED4 /* LinkLoopWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FBC28A35DD814340B233F9A7 /* LinkLoopWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		82ED9C444E594B8789778536 /* LinkLoopWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B11D98077C84668B61FBF28 /* LinkLoopWidgets.swift */; };
+		8527D0FF91044B02B0294E6C /* GlucoseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CD88833E0BD43A0A3855A7B /* GlucoseView.swift */; };
+		93BF74D2EC734C70BAEE91F7 /* GlucoseModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9BBD97F679C47008C1261C7 /* GlucoseModels.swift */; };
+		9A87C6192BA9410D9D9D4CE0 /* PairCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66922774DF2F4830BADC8F40 /* PairCodeView.swift */; };
+		B023875BB6F8480D8BB6D8E2 /* GlucoseLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD6E0F47FC97458E9B29834A /* GlucoseLiveActivity.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
-		BB68F5CB5E888DA1AB84E40C /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D55A2329F676635474824BF8 /* ExpoModulesProvider.swift */; };
-		C0710FF9EBFC9A271D8DC366 /* WatchSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77BDCFCD90A38455D6007B0 /* WatchSessionManager.swift */; };
+		C95BA5A6DF074FF0A1E73BC9 /* HealthKitRelayManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78269DF89CA94EAFABE7D9EF /* HealthKitRelayManager.swift */; };
+		CE5F661991C829C66545B000 /* libPods-LinkLoop.a in Frameworks */ = {isa = PBXBuildFile; fileRef = E013CC4DB022B0550674C930 /* libPods-LinkLoop.a */; };
+		D56DF8620CC5473682B89613 /* Color+LinkLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5994ADE5FFDF4380AD0A4F77 /* Color+LinkLoop.swift */; };
+		D9AC19D9C65845502C504830 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98316B9DC7D969E72BD2C13F /* ExpoModulesProvider.swift */; };
+		E92972866A8C42E8847CEC37 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70228E3C9F80449683DF1005 /* ContentView.swift */; };
+		E94B175126604BEFABD854AC /* GraphView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F68B7F698BC4AB4AB3297DB /* GraphView.swift */; };
+		EB1D5721B5544CCFAF932FF0 /* WatchTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FCE124422A4CBF95751F1A /* WatchTokenStore.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
+		FC147E2F1C26461FAFB09772 /* LinkLoopWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C45E9E47074CF38AC05233 /* LinkLoopWatchWidgets.swift */; };
+		A1D0F0E1C26461FAFB09772A /* WidgetFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E1A1F2D3074CF38AC05233 /* WidgetFreshness.swift */; };
+		A1D0F0E1C26461FAFB0977B2 /* ReloadLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E1A1F2D3074CF38AC052B2 /* ReloadLedger.swift */; };
+		FE5A28E79A584D21B1DC4223 /* AlertsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0759542AD52748D2A2A240AE /* AlertsView.swift */; };
+		FEE7F949C34D40AB8E83CCFC /* LinkLoopWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 9B27D00F3FAF46FDBC421837 /* LinkLoopWatch.app */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		AA000001WATCH000000000061 /* PBXContainerItemProxy */ = {
+		06DEFD6D7E04434A99E0F608 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = AA000001WATCH000000000002;
-			remoteInfo = LinkLoopWatch;
+			remoteGlobalIDString = 35FA7A5C59A44A88B0F71774;
+			remoteInfo = LinkLoopWidgets;
 		};
-		AAWIDGET000000000000000060 /* PBXContainerItemProxy */ = {
+		A6188B8158DB402CBC0274BF /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = AAWIDGET000000000000000002;
+			remoteGlobalIDString = E0EC0DEDFFB745749A147925;
 			remoteInfo = LinkLoopWatchWidgets;
+		};
+		BF6C44C9A1F247D2B1E22B33 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2E329ADB332546FA99FEE970;
+			remoteInfo = LinkLoopWatch;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		AA000001WATCH000000000062 /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
-			files = (
-				AA000001WATCH000000000063 /* LinkLoopWatch.app in Embed Watch Content */,
-			);
-			name = "Embed Watch Content";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AAWIDGET000000000000000070 /* Embed App Extensions */ = {
+		28CB5762CA14406B85771648 /* Embed App Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				AAWIDGET000000000000000083 /* LinkLoopWatchWidgets.appex in Embed App Extensions */,
+				36AA469322B94853984DF79A /* LinkLoopWatchWidgets.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		35DE90780BD1414D846D161C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				6490AD4CFCC64CC0A4662ED4 /* LinkLoopWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F42D39BD085F492AA728471E /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				FEE7F949C34D40AB8E83CCFC /* LinkLoopWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0759542AD52748D2A2A240AE /* AlertsView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = AlertsView.swift; path = LinkLoopWatch/Views/AlertsView.swift; sourceTree = SOURCE_ROOT; };
+		07F841148430472B8E101912 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = PrivacyInfo.xcprivacy; path = LinkLoopWatch/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		13B07F961A680F5B00A75B9A /* LinkLoop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LinkLoop.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = LinkLoop/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = LinkLoop/Info.plist; sourceTree = "<group>"; };
-		1530AD7E1ABC6E707EC517E4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = LinkLoop/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		1D858C8913A35F39C559DB06 /* libPods-LinkLoop.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-LinkLoop.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA000001WATCH000000000001 /* LinkLoopWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LinkLoopWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA000001WATCH000000000010 /* LinkLoopWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkLoopWatchApp.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000011 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000012 /* GlucoseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseView.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000013 /* GraphView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphView.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000014 /* AlertsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertsView.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000015 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000016 /* GlucoseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseManager.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000017 /* ConnectivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectivityManager.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000018 /* GlucoseModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseModels.swift; sourceTree = "<group>"; };
-		AA000001WATCH000000000019 /* Color+LinkLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Color+LinkLoop.swift"; sourceTree = "<group>"; };
-		AA000001WATCH00000000001A /* PairCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairCodeView.swift; sourceTree = "<group>"; };
-		AA000001WATCH00000000001B /* HealthKitRelayManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitRelayManager.swift; sourceTree = "<group>"; };
-		AA000001WATCH00000000001C /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
-		AA000001WATCH00000000001D /* GlucoseComplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseComplication.swift; sourceTree = "<group>"; };
-		AA000001WATCH00000000001E /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
-		AA000001WATCH000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		AA000001WATCH000000000021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		AA000001WATCH000000000022 /* LinkLoopWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LinkLoopWatch.entitlements; sourceTree = "<group>"; };
-		AA000001WATCH000000000023 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		161C111658BE4F1D9FE47806 /* LinkLoopWidgetBridge.m */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.c.objc; name = LinkLoopWidgetBridge.m; path = LinkLoop/LinkLoopWidgetBridge.m; sourceTree = SOURCE_ROOT; };
+		1DFD117698A547C49D357BC2 /* SettingsView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = LinkLoopWatch/Views/SettingsView.swift; sourceTree = SOURCE_ROOT; };
+		26D653D59504412DACD26F76 /* Assets.xcassets */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = LinkLoopWatch/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		2AC63806CAF3470495AE54ED /* HealthKit.framework */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
+		38E7ED0CAEFFDFB41BC2B30F /* Pods-LinkLoop.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-LinkLoop.debug.xcconfig"; path = "Target Support Files/Pods-LinkLoop/Pods-LinkLoop.debug.xcconfig"; sourceTree = "<group>"; };
+		3E500F72DC764F6ABA1A8C64 /* LinkLoopWidgetBridge.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LinkLoopWidgetBridge.swift; path = LinkLoop/LinkLoopWidgetBridge.swift; sourceTree = SOURCE_ROOT; };
+		55F366C58BEE48C790E62F30 /* LinkLoopShortcuts.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LinkLoopShortcuts.swift; path = LinkLoop/LinkLoopShortcuts.swift; sourceTree = SOURCE_ROOT; };
+		5994ADE5FFDF4380AD0A4F77 /* Color+LinkLoop.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = "Color+LinkLoop.swift"; path = "LinkLoopWatch/Extensions/Color+LinkLoop.swift"; sourceTree = SOURCE_ROOT; };
+		66922774DF2F4830BADC8F40 /* PairCodeView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = PairCodeView.swift; path = LinkLoopWatch/Views/PairCodeView.swift; sourceTree = SOURCE_ROOT; };
+		6F120CB3AA424C859E05A08C /* GlucoseManager.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GlucoseManager.swift; path = LinkLoopWatch/Managers/GlucoseManager.swift; sourceTree = SOURCE_ROOT; };
+		70228E3C9F80449683DF1005 /* ContentView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ContentView.swift; path = LinkLoopWatch/ContentView.swift; sourceTree = SOURCE_ROOT; };
+		74F88F10F4DB4DC6AF6FCE68 /* ComplicationPushManager.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ComplicationPushManager.swift; path = LinkLoopWatch/Managers/ComplicationPushManager.swift; sourceTree = SOURCE_ROOT; };
+		D4B2000000000000000000A1 /* GlucoseUnit.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GlucoseUnit.swift; path = LinkLoopWatch/Models/GlucoseUnit.swift; sourceTree = SOURCE_ROOT; };
+		D4B2000000000000000000A2 /* LocalLowAlert.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LocalLowAlert.swift; path = LinkLoopWatch/Managers/LocalLowAlert.swift; sourceTree = SOURCE_ROOT; };
+		D4B2000000000000000000B1 /* ReloadLedger.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ReloadLedger.swift; path = LinkLoopWatch/Managers/ReloadLedger.swift; sourceTree = SOURCE_ROOT; };
+		D4B2000000000000000000A3 /* SyncHealthView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = SyncHealthView.swift; path = LinkLoopWatch/Views/SyncHealthView.swift; sourceTree = SOURCE_ROOT; };
+		78269DF89CA94EAFABE7D9EF /* HealthKitRelayManager.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = HealthKitRelayManager.swift; path = LinkLoopWatch/Managers/HealthKitRelayManager.swift; sourceTree = SOURCE_ROOT; };
+		7CD88833E0BD43A0A3855A7B /* GlucoseView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GlucoseView.swift; path = LinkLoopWatch/Views/GlucoseView.swift; sourceTree = SOURCE_ROOT; };
+		7F68B7F698BC4AB4AB3297DB /* GraphView.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GraphView.swift; path = LinkLoopWatch/Views/GraphView.swift; sourceTree = SOURCE_ROOT; };
+		83C45E9E47074CF38AC05233 /* LinkLoopWatchWidgets.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LinkLoopWatchWidgets.swift; path = LinkLoopWatchWidgets/LinkLoopWatchWidgets.swift; sourceTree = SOURCE_ROOT; };
+		B2E1A1F2D3074CF38AC05233 /* WidgetFreshness.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = WidgetFreshness.swift; path = LinkLoopWatchWidgets/WidgetFreshness.swift; sourceTree = SOURCE_ROOT; };
+		B2E1A1F2D3074CF38AC052B2 /* ReloadLedger.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ReloadLedger.swift; path = LinkLoopWatchWidgets/ReloadLedger.swift; sourceTree = SOURCE_ROOT; };
+		98316B9DC7D969E72BD2C13F /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-LinkLoop/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
+		9B11D98077C84668B61FBF28 /* LinkLoopWidgets.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LinkLoopWidgets.swift; path = LinkLoopWidgets/LinkLoopWidgets.swift; sourceTree = SOURCE_ROOT; };
+		9B27D00F3FAF46FDBC421837 /* LinkLoopWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = undefined; name = LinkLoopWatch.app; path = LinkLoopWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7E7DBA44EA148908F432DD3 /* ConnectivityManager.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ConnectivityManager.swift; path = LinkLoopWatch/Managers/ConnectivityManager.swift; sourceTree = SOURCE_ROOT; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = LinkLoop/SplashScreen.storyboard; sourceTree = "<group>"; };
-		AAWIDGET000000000000000001 /* LinkLoopWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LinkLoopWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		AAWIDGET000000000000000010 /* LinkLoopWatchWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkLoopWatchWidgets.swift; sourceTree = "<group>"; };
-		AAWIDGET000000000000000011 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
-		AAWIDGET000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		AAWIDGET000000000000000013 /* LinkLoopWatchWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LinkLoopWatchWidgets.entitlements; sourceTree = "<group>"; };
-		ACFC081FF2240B454CE3BF56 /* Pods-LinkLoop.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-LinkLoop.release.xcconfig"; path = "Target Support Files/Pods-LinkLoop/Pods-LinkLoop.release.xcconfig"; sourceTree = "<group>"; };
+		B22A57C137F3421D973A4288 /* LinkLoopWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = LinkLoopWatchWidgets.appex; path = LinkLoopWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
-		C77BDCFCD90A38455D6007B0 /* WatchSessionManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchSessionManager.swift; path = LinkLoop/WatchSessionManager.swift; sourceTree = "<group>"; };
-		D55A2329F676635474824BF8 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-LinkLoop/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
-		E17D86DED3F06F2349F1FB7C /* Pods-LinkLoop.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-LinkLoop.debug.xcconfig"; path = "Target Support Files/Pods-LinkLoop/Pods-LinkLoop.debug.xcconfig"; sourceTree = "<group>"; };
+		C0FCE124422A4CBF95751F1A /* WatchTokenStore.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = WatchTokenStore.swift; path = LinkLoopWatch/Managers/WatchTokenStore.swift; sourceTree = SOURCE_ROOT; };
+		CD6E0F47FC97458E9B29834A /* GlucoseLiveActivity.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GlucoseLiveActivity.swift; path = LinkLoopWidgets/GlucoseLiveActivity.swift; sourceTree = SOURCE_ROOT; };
+		D41CFD620B4649CAAF92E381 /* LinkLoopWatchApp.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = LinkLoopWatchApp.swift; path = LinkLoopWatch/LinkLoopWatchApp.swift; sourceTree = SOURCE_ROOT; };
+		D4C81EA4972805D4BB0B4D86 /* Pods-LinkLoop.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-LinkLoop.release.xcconfig"; path = "Target Support Files/Pods-LinkLoop/Pods-LinkLoop.release.xcconfig"; sourceTree = "<group>"; };
+		D5A2DE558D76492794273B7D /* WatchSessionManager.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = WatchSessionManager.swift; path = LinkLoop/WatchSessionManager.swift; sourceTree = SOURCE_ROOT; };
+		D9BBD97F679C47008C1261C7 /* GlucoseModels.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = GlucoseModels.swift; path = LinkLoopWatch/Models/GlucoseModels.swift; sourceTree = SOURCE_ROOT; };
+		E013CC4DB022B0550674C930 /* libPods-LinkLoop.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-LinkLoop.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = LinkLoop/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* LinkLoop-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "LinkLoop-Bridging-Header.h"; path = "LinkLoop/LinkLoop-Bridging-Header.h"; sourceTree = "<group>"; };
-		F6D8E094FF0E0BBA4B94EE7D /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
+		FBC28A35DD814340B233F9A7 /* LinkLoopWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; name = LinkLoopWidgets.appex; path = LinkLoopWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -129,26 +162,29 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B75DD7E4CD111A7BACB5C67A /* libPods-LinkLoop.a in Frameworks */,
-				874E86FA1D6B9818B118C7E4 /* WatchConnectivity.framework in Frameworks */,
+				4CE4E0DB53334E7E94AFB971 /* HealthKit.framework in Frameworks */,
+				CE5F661991C829C66545B000 /* libPods-LinkLoop.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA000001WATCH000000000008 /* Frameworks */ = {
+		6E8EAEBA68D7414CB10C2423 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA000001WATCH00000000003E /* WidgetKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AAWIDGET000000000000000008 /* Frameworks */ = {
+		8674DC6586EF49E789C1FC3E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AAWIDGET000000000000000081 /* WidgetKit.framework in Frameworks */,
-				AAWIDGET000000000000000082 /* SwiftUI.framework in Frameworks */,
-				AAWIDGET000000000000000084 /* HealthKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B834A17882D340FA86B19B46 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -164,8 +200,10 @@
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */,
-				1530AD7E1ABC6E707EC517E4 /* PrivacyInfo.xcprivacy */,
-				C77BDCFCD90A38455D6007B0 /* WatchSessionManager.swift */,
+				55F366C58BEE48C790E62F30 /* LinkLoopShortcuts.swift */,
+				3E500F72DC764F6ABA1A8C64 /* LinkLoopWidgetBridge.swift */,
+				161C111658BE4F1D9FE47806 /* LinkLoopWidgetBridge.m */,
+				D5A2DE558D76492794273B7D /* WatchSessionManager.swift */,
 			);
 			name = LinkLoop;
 			sourceTree = "<group>";
@@ -174,23 +212,67 @@
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
-				1D858C8913A35F39C559DB06 /* libPods-LinkLoop.a */,
-				F6D8E094FF0E0BBA4B94EE7D /* WatchConnectivity.framework */,
-				AA000001WATCH00000000001C /* HealthKit.framework */,
-				AA000001WATCH00000000001E /* WidgetKit.framework */,
-				AAWIDGET000000000000000011 /* SwiftUI.framework */,
+				2AC63806CAF3470495AE54ED /* HealthKit.framework */,
+				E013CC4DB022B0550674C930 /* libPods-LinkLoop.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		7F4AE8A764EA35A838C79E9B /* Pods */ = {
+		3A7D43CE44DE5266DF29F7FC /* Pods */ = {
 			isa = PBXGroup;
 			children = (
-				E17D86DED3F06F2349F1FB7C /* Pods-LinkLoop.debug.xcconfig */,
-				ACFC081FF2240B454CE3BF56 /* Pods-LinkLoop.release.xcconfig */,
+				38E7ED0CAEFFDFB41BC2B30F /* Pods-LinkLoop.debug.xcconfig */,
+				D4C81EA4972805D4BB0B4D86 /* Pods-LinkLoop.release.xcconfig */,
 			);
 			name = Pods;
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		4B108FE7791F45EB94E9ECD5 /* LinkLoopWatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				83C45E9E47074CF38AC05233 /* LinkLoopWatchWidgets.swift */,
+				B2E1A1F2D3074CF38AC05233 /* WidgetFreshness.swift */,
+				B2E1A1F2D3074CF38AC052B2 /* ReloadLedger.swift */,
+			);
+			name = LinkLoopWatchWidgets;
+			path = LinkLoopWatchWidgets;
+			sourceTree = "<group>";
+		};
+		5183B47F93010E2F743D0F30 /* LinkLoop */ = {
+			isa = PBXGroup;
+			children = (
+				98316B9DC7D969E72BD2C13F /* ExpoModulesProvider.swift */,
+			);
+			name = LinkLoop;
+			sourceTree = "<group>";
+		};
+		701A5F27A9D240A2A11C1A7E /* LinkLoopWatch */ = {
+			isa = PBXGroup;
+			children = (
+				70228E3C9F80449683DF1005 /* ContentView.swift */,
+				5994ADE5FFDF4380AD0A4F77 /* Color+LinkLoop.swift */,
+				D41CFD620B4649CAAF92E381 /* LinkLoopWatchApp.swift */,
+				74F88F10F4DB4DC6AF6FCE68 /* ComplicationPushManager.swift */,
+				D4B2000000000000000000A1 /* GlucoseUnit.swift */,
+				D4B2000000000000000000A2 /* LocalLowAlert.swift */,
+				D4B2000000000000000000B1 /* ReloadLedger.swift */,
+				D4B2000000000000000000A3 /* SyncHealthView.swift */,
+				A7E7DBA44EA148908F432DD3 /* ConnectivityManager.swift */,
+				6F120CB3AA424C859E05A08C /* GlucoseManager.swift */,
+				78269DF89CA94EAFABE7D9EF /* HealthKitRelayManager.swift */,
+				C0FCE124422A4CBF95751F1A /* WatchTokenStore.swift */,
+				D9BBD97F679C47008C1261C7 /* GlucoseModels.swift */,
+				0759542AD52748D2A2A240AE /* AlertsView.swift */,
+				7CD88833E0BD43A0A3855A7B /* GlucoseView.swift */,
+				7F68B7F698BC4AB4AB3297DB /* GraphView.swift */,
+				66922774DF2F4830BADC8F40 /* PairCodeView.swift */,
+				1DFD117698A547C49D357BC2 /* SettingsView.swift */,
+				26D653D59504412DACD26F76 /* Assets.xcassets */,
+				07F841148430472B8E101912 /* PrivacyInfo.xcprivacy */,
+			);
+			name = LinkLoopWatch;
+			path = LinkLoopWatch;
 			sourceTree = "<group>";
 		};
 		832341AE1AAA6A7D00B99B32 /* Libraries */ = {
@@ -204,13 +286,14 @@
 			isa = PBXGroup;
 			children = (
 				13B07FAE1A68108700A75B9A /* LinkLoop */,
-				AA000001WATCH000000000050 /* LinkLoopWatch */,
-				AAWIDGET000000000000000050 /* LinkLoopWatchWidgets */,
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
-				7F4AE8A764EA35A838C79E9B /* Pods */,
-				F2FE73204248A19A248FC1C6 /* ExpoModulesProviders */,
+				93A782199A0145C29D818C69 /* LinkLoopWidgets */,
+				701A5F27A9D240A2A11C1A7E /* LinkLoopWatch */,
+				4B108FE7791F45EB94E9ECD5 /* LinkLoopWatchWidgets */,
+				3A7D43CE44DE5266DF29F7FC /* Pods */,
+				D61DCAB21905A9A640135BB4 /* ExpoModulesProviders */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -221,84 +304,19 @@
 			isa = PBXGroup;
 			children = (
 				13B07F961A680F5B00A75B9A /* LinkLoop.app */,
-				AA000001WATCH000000000001 /* LinkLoopWatch.app */,
-				AAWIDGET000000000000000001 /* LinkLoopWatchWidgets.appex */,
+				9B27D00F3FAF46FDBC421837 /* LinkLoopWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AA000001WATCH000000000050 /* LinkLoopWatch */ = {
+		93A782199A0145C29D818C69 /* LinkLoopWidgets */ = {
 			isa = PBXGroup;
 			children = (
-				AA000001WATCH000000000010 /* LinkLoopWatchApp.swift */,
-				AA000001WATCH000000000011 /* ContentView.swift */,
-				AA000001WATCH000000000051 /* Views */,
-				AA000001WATCH000000000052 /* Managers */,
-				AA000001WATCH000000000053 /* Models */,
-				AA000001WATCH000000000054 /* Extensions */,
-				AA000001WATCH000000000055 /* Complications */,
-				AA000001WATCH000000000020 /* Assets.xcassets */,
-				AA000001WATCH000000000021 /* Info.plist */,
-				AA000001WATCH000000000022 /* LinkLoopWatch.entitlements */,
-				AA000001WATCH000000000023 /* PrivacyInfo.xcprivacy */,
+				CD6E0F47FC97458E9B29834A /* GlucoseLiveActivity.swift */,
+				9B11D98077C84668B61FBF28 /* LinkLoopWidgets.swift */,
 			);
-			path = LinkLoopWatch;
-			sourceTree = "<group>";
-		};
-		AA000001WATCH000000000051 /* Views */ = {
-			isa = PBXGroup;
-			children = (
-				AA000001WATCH000000000012 /* GlucoseView.swift */,
-				AA000001WATCH000000000013 /* GraphView.swift */,
-				AA000001WATCH000000000014 /* AlertsView.swift */,
-				AA000001WATCH000000000015 /* SettingsView.swift */,
-				AA000001WATCH00000000001A /* PairCodeView.swift */,
-			);
-			path = Views;
-			sourceTree = "<group>";
-		};
-		AA000001WATCH000000000052 /* Managers */ = {
-			isa = PBXGroup;
-			children = (
-				AA000001WATCH000000000016 /* GlucoseManager.swift */,
-				AA000001WATCH000000000017 /* ConnectivityManager.swift */,
-				AA000001WATCH00000000001B /* HealthKitRelayManager.swift */,
-			);
-			path = Managers;
-			sourceTree = "<group>";
-		};
-		AA000001WATCH000000000053 /* Models */ = {
-			isa = PBXGroup;
-			children = (
-				AA000001WATCH000000000018 /* GlucoseModels.swift */,
-			);
-			path = Models;
-			sourceTree = "<group>";
-		};
-		AA000001WATCH000000000054 /* Extensions */ = {
-			isa = PBXGroup;
-			children = (
-				AA000001WATCH000000000019 /* Color+LinkLoop.swift */,
-			);
-			path = Extensions;
-			sourceTree = "<group>";
-		};
-		AA000001WATCH000000000055 /* Complications */ = {
-			isa = PBXGroup;
-			children = (
-				AA000001WATCH00000000001D /* GlucoseComplication.swift */,
-			);
-			path = Complications;
-			sourceTree = "<group>";
-		};
-		AAWIDGET000000000000000050 /* LinkLoopWatchWidgets */ = {
-			isa = PBXGroup;
-			children = (
-				AAWIDGET000000000000000010 /* LinkLoopWatchWidgets.swift */,
-				AAWIDGET000000000000000012 /* Info.plist */,
-				AAWIDGET000000000000000013 /* LinkLoopWatchWidgets.entitlements */,
-			);
-			path = LinkLoopWatchWidgets;
+			name = LinkLoopWidgets;
+			path = LinkLoopWidgets;
 			sourceTree = "<group>";
 		};
 		BB2F792B24A3F905000567C9 /* Supporting */ = {
@@ -310,18 +328,10 @@
 			path = LinkLoop/Supporting;
 			sourceTree = "<group>";
 		};
-		D5109F002FCC3D454371541C /* LinkLoop */ = {
+		D61DCAB21905A9A640135BB4 /* ExpoModulesProviders */ = {
 			isa = PBXGroup;
 			children = (
-				D55A2329F676635474824BF8 /* ExpoModulesProvider.swift */,
-			);
-			name = LinkLoop;
-			sourceTree = "<group>";
-		};
-		F2FE73204248A19A248FC1C6 /* ExpoModulesProviders */ = {
-			isa = PBXGroup;
-			children = (
-				D5109F002FCC3D454371541C /* LinkLoop */,
+				5183B47F93010E2F743D0F30 /* LinkLoop */,
 			);
 			name = ExpoModulesProviders;
 			sourceTree = "<group>";
@@ -334,51 +344,71 @@
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "LinkLoop" */;
 			buildPhases = (
 				08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */,
-				77F98E4AB9A0FC02A898202A /* [Expo] Configure project */,
+				7915DCC43F2394741AFBF93A /* [Expo] Configure project */,
 				13B07F871A680F5B00A75B9A /* Sources */,
 				13B07F8C1A680F5B00A75B9A /* Frameworks */,
 				13B07F8E1A680F5B00A75B9A /* Resources */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
-				AA000001WATCH000000000062 /* Embed Watch Content */,
 				800E24972A6A228C8D4807E9 /* [CP] Copy Pods Resources */,
-				192BF1106DC2AC6AA11FA0DE /* [CP] Embed Pods Frameworks */,
+				09C6B6EE6DEC43D281F20C2F /* [Expo Dev Launcher] Strip Local Network Keys for Release */,
+				35DE90780BD1414D846D161C /* Embed Foundation Extensions */,
+				F42D39BD085F492AA728471E /* Embed Watch Content */,
+				4400ED61320CBA334257CFC5 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				AA000001WATCH000000000064 /* PBXTargetDependency */,
+				F9E4E16066E64BF197B4D22D /* PBXTargetDependency */,
+				E4D24609274B40A5AF39E370 /* PBXTargetDependency */,
 			);
 			name = LinkLoop;
 			productName = LinkLoop;
 			productReference = 13B07F961A680F5B00A75B9A /* LinkLoop.app */;
 			productType = "com.apple.product-type.application";
 		};
-		AA000001WATCH000000000002 /* LinkLoopWatch */ = {
+		2E329ADB332546FA99FEE970 /* LinkLoopWatch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AA000001WATCH000000000003 /* Build configuration list for PBXNativeTarget "LinkLoopWatch" */;
+			buildConfigurationList = B3C466A29686450082CFA35C /* Build configuration list for PBXNativeTarget "LinkLoopWatch" */;
 			buildPhases = (
-				AA000001WATCH000000000006 /* Sources */,
-				AA000001WATCH000000000008 /* Frameworks */,
-				AA000001WATCH000000000007 /* Resources */,
-				AAWIDGET000000000000000070 /* Embed App Extensions */,
+				A0CC1E4118FE45C2A872E2DD /* Sources */,
+				D009E009FECC42AEACE1B0CD /* Resources */,
+				6E8EAEBA68D7414CB10C2423 /* Frameworks */,
+				28CB5762CA14406B85771648 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				AAWIDGET000000000000000061 /* PBXTargetDependency */,
+				5C75A16725884CF692D8A6E6 /* PBXTargetDependency */,
 			);
 			name = LinkLoopWatch;
 			productName = LinkLoopWatch;
-			productReference = AA000001WATCH000000000001 /* LinkLoopWatch.app */;
+			productReference = 9B27D00F3FAF46FDBC421837 /* LinkLoopWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
-		AAWIDGET000000000000000002 /* LinkLoopWatchWidgets */ = {
+		35FA7A5C59A44A88B0F71774 /* LinkLoopWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AAWIDGET000000000000000003 /* Build configuration list for PBXNativeTarget "LinkLoopWatchWidgets" */;
+			buildConfigurationList = B2444D039C7F424DBB5EAE41 /* Build configuration list for PBXNativeTarget "LinkLoopWidgets" */;
 			buildPhases = (
-				AAWIDGET000000000000000006 /* Sources */,
-				AAWIDGET000000000000000008 /* Frameworks */,
-				AAWIDGET000000000000000007 /* Resources */,
+				641AB1ADECF24BE59AB4A49A /* Sources */,
+				40E1C42F181E40CC8A7AE935 /* Resources */,
+				B834A17882D340FA86B19B46 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LinkLoopWidgets;
+			productName = LinkLoopWidgets;
+			productReference = FBC28A35DD814340B233F9A7 /* LinkLoopWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E0EC0DEDFFB745749A147925 /* LinkLoopWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 42E78605313D4016B145930D /* Build configuration list for PBXNativeTarget "LinkLoopWatchWidgets" */;
+			buildPhases = (
+				F7893DF5187F4C7EB9D2E311 /* Sources */,
+				0B0FDF0BE53C4880AC2F06E2 /* Resources */,
+				8674DC6586EF49E789C1FC3E /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -386,7 +416,7 @@
 			);
 			name = LinkLoopWatchWidgets;
 			productName = LinkLoopWatchWidgets;
-			productReference = AAWIDGET000000000000000001 /* LinkLoopWatchWidgets.appex */;
+			productReference = B22A57C137F3421D973A4288 /* LinkLoopWatchWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -399,6 +429,13 @@
 				TargetAttributes = {
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1250;
+					};
+					undefined = {
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+						};
 					};
 				};
 			};
@@ -416,13 +453,21 @@
 			projectRoot = "";
 			targets = (
 				13B07F861A680F5B00A75B9A /* LinkLoop */,
-				AA000001WATCH000000000002 /* LinkLoopWatch */,
-				AAWIDGET000000000000000002 /* LinkLoopWatchWidgets */,
+				35FA7A5C59A44A88B0F71774 /* LinkLoopWidgets */,
+				2E329ADB332546FA99FEE970 /* LinkLoopWatch */,
+				E0EC0DEDFFB745749A147925 /* LinkLoopWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		0B0FDF0BE53C4880AC2F06E2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		13B07F8E1A680F5B00A75B9A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -430,23 +475,23 @@
 				BB2F792D24A3F905000567C9 /* Expo.plist in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
-				24AF550C69154884E1BC88DF /* PrivacyInfo.xcprivacy in Resources */,
+				2C2A1C4232DBFF17D73D4464 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA000001WATCH000000000007 /* Resources */ = {
+		40E1C42F181E40CC8A7AE935 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA000001WATCH000000000040 /* Assets.xcassets in Resources */,
-				AA000001WATCH000000000041 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AAWIDGET000000000000000007 /* Resources */ = {
+		D009E009FECC42AEACE1B0CD /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				57088E225D8A4249AB807F47 /* Assets.xcassets in Resources */,
+				49E08B2D4E2D4277A7DD320B /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -468,7 +513,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "if [[ -f \"$PODS_ROOT/../.xcode.env\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env\"\nfi\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\n# The project root by default is one level up from the ios directory\nexport PROJECT_ROOT=\"$PROJECT_DIR\"/..\n\nif [[ \"$CONFIGURATION\" = *Debug* ]]; then\n  export SKIP_BUNDLING=1\nfi\nif [[ -z \"$ENTRY_FILE\" ]]; then\n  # Set the entry JS file using the bundler's entry resolution.\n  export ENTRY_FILE=\"$(\"$NODE_BINARY\" -e \"require('expo/scripts/resolveAppEntry')\" \"$PROJECT_ROOT\" ios absolute | tail -n 1)\"\nfi\n\nif [[ -z \"$CLI_PATH\" ]]; then\n  # Use Expo CLI\n  export CLI_PATH=\"$(\"$NODE_BINARY\" --print \"require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })\")\"\nfi\nif [[ -z \"$BUNDLE_COMMAND\" ]]; then\n  # Default Expo CLI command for bundling\n  export BUNDLE_COMMAND=\"export:embed\"\nfi\n\n# Source .xcode.env.updates if it exists to allow\n# SKIP_BUNDLING to be unset if needed\nif [[ -f \"$PODS_ROOT/../.xcode.env.updates\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.updates\"\nfi\n# Source local changes to allow overrides\n# if needed\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\n. \"$(\"$NODE_BINARY\" --print \"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\")\"\n\n";
+			shellScript = "if [[ -f \"$PODS_ROOT/../.xcode.env\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env\"\nfi\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\n# The project root by default is one level up from the ios directory\nexport PROJECT_ROOT=\"$PROJECT_DIR\"/..\n\nif [[ \"$CONFIGURATION\" = *Debug* ]]; then\n  export SKIP_BUNDLING=1\nfi\nif [[ -z \"$ENTRY_FILE\" ]]; then\n  # Set the entry JS file using the bundler's entry resolution.\n  export ENTRY_FILE=\"$(\"$NODE_BINARY\" -e \"require('expo/scripts/resolveAppEntry')\" \"$PROJECT_ROOT\" ios absolute | tail -n 1)\"\nfi\n\nif [[ -z \"$CLI_PATH\" ]]; then\n  # Use Expo CLI\n  export CLI_PATH=\"$(\"$NODE_BINARY\" --print \"require.resolve('@expo/cli', { paths: [require.resolve('expo/package.json')] })\")\"\nfi\nif [[ -z \"$BUNDLE_COMMAND\" ]]; then\n  # Default Expo CLI command for bundling\n  export BUNDLE_COMMAND=\"export:embed\"\nfi\n\n# Source .xcode.env.updates if it exists to allow\n# SKIP_BUNDLING to be unset if needed\nif [[ -f \"$PODS_ROOT/../.xcode.env.updates\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.updates\"\nfi\n# Source local changes to allow overrides\n# if needed\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\n  source \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\n`\"$NODE_BINARY\" --print \"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\"`\n\n";
 		};
 		08A4A3CD28434E44B6B9DE2E /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -492,29 +537,59 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
-		192BF1106DC2AC6AA11FA0DE /* [CP] Embed Pods Frameworks */ = {
+		09C6B6EE6DEC43D281F20C2F /* [Expo Dev Launcher] Strip Local Network Keys for Release */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "[Expo Dev Launcher] Strip Local Network Keys for Release";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Strip dev-launcher-specific local network permission keys from non-Debug builds\n# This only removes _expo._tcp Bonjour services and the dev-launcher usage description.\n# Other Bonjour services and custom descriptions are preserved for production use.\n\nif [ \"$CONFIGURATION\" != \"Debug\" ]; then\n  PLIST_PATH=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n  if [ -f \"$PLIST_PATH\" ]; then\n    # Check if NSBonjourServices exists\n    if /usr/libexec/PlistBuddy -c \"Print :NSBonjourServices\" \"$PLIST_PATH\" >/dev/null 2>&1; then\n      # Get the count of services\n      COUNT=$(/usr/libexec/PlistBuddy -c \"Print :NSBonjourServices\" \"$PLIST_PATH\" 2>/dev/null | grep \"^    \" | wc -l | tr -d ' ')\n\n      # Remove _expo._tcp\n      for ((i=COUNT-1; i>=0; i--)); do\n        SERVICE=$(/usr/libexec/PlistBuddy -c \"Print :NSBonjourServices:$i\" \"$PLIST_PATH\" 2>/dev/null || echo \"\")\n        if echo \"$SERVICE\" | grep -q \"_expo._tcp\"; then\n          /usr/libexec/PlistBuddy -c \"Delete :NSBonjourServices:$i\" \"$PLIST_PATH\" 2>/dev/null || true\n        fi\n      done\n\n      # If the array is now empty, remove it entirely\n      REMAINING=$(/usr/libexec/PlistBuddy -c \"Print :NSBonjourServices\" \"$PLIST_PATH\" 2>/dev/null | grep \"^    \" | wc -l | tr -d ' ')\n      if [ \"$REMAINING\" -eq \"0\" ]; then\n        /usr/libexec/PlistBuddy -c \"Delete :NSBonjourServices\" \"$PLIST_PATH\" 2>/dev/null || true\n      fi\n    fi\n\n    # Only delete the description if it matches the dev-launcher default text\n    DESC=$(/usr/libexec/PlistBuddy -c \"Print :NSLocalNetworkUsageDescription\" \"$PLIST_PATH\" 2>/dev/null || echo \"\")\n    if echo \"$DESC\" | grep -q \"Expo Dev Launcher\"; then\n      /usr/libexec/PlistBuddy -c \"Delete :NSLocalNetworkUsageDescription\" \"$PLIST_PATH\" 2>/dev/null || true\n    fi\n  fi\nfi\n";
+		};
+		4400ED61320CBA334257CFC5 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-LinkLoop/Pods-LinkLoop-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoFileSystem/ExpoFileSystem.framework/ExpoFileSystem",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoFont/ExpoFont.framework/ExpoFont",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoImageManipulator/ExpoImageManipulator.framework/ExpoImageManipulator",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoImageManipulator/SDWebImage.framework/SDWebImage",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoImageManipulator/SDWebImageWebPCoder.framework/SDWebImageWebPCoder",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesCore/ExpoModulesCore.framework/ExpoModulesCore",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesJSI/ExpoModulesJSI.framework/ExpoModulesJSI",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesWorklets/ExpoModulesWorklets.framework/ExpoModulesWorklets",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/React-Core-prebuilt/React.framework/React",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ReactNativeDependencies/ReactNativeDependencies.framework/ReactNativeDependencies",
-				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermes.framework/hermes",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermesvm.framework/hermesvm",
 			);
 			name = "[CP] Embed Pods Frameworks";
 			outputPaths = (
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoFileSystem.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoFont.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoImageManipulator.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/SDWebImage.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/SDWebImageWebPCoder.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesCore.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesJSI.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesWorklets.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/React.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ReactNativeDependencies.framework",
-				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermes.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermesvm.framework",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-LinkLoop/Pods-LinkLoop-frameworks.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
-		77F98E4AB9A0FC02A898202A /* [Expo] Configure project */ = {
+		7915DCC43F2394741AFBF93A /* [Expo] Configure project */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -545,33 +620,41 @@
 			);
 			inputPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-LinkLoop/Pods-LinkLoop-resources.sh",
+				"${PODS_CONFIGURATION_BUILD_DIR}/EASClient/EASClient_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXApplication/ExpoApplication_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/EXConstants.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/ExpoConstants_privacy.bundle",
-				"${PODS_CONFIGURATION_BUILD_DIR}/EXNotifications/ExpoNotifications_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXUpdates/EXUpdates.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoDevice/ExpoDevice_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoFileSystem/ExpoFileSystem_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoNotifications/ExpoNotifications_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/RNCAsyncStorage/RNCAsyncStorage_resources.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/RNSVG/RNSVGFilters.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ReachabilitySwift/ReachabilitySwift.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-Core/React-Core_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-cxxreact/React-cxxreact_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/React-timing/React-timing_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/expo-dev-launcher/EXDevLauncher.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/expo-dev-menu/EXDevMenu.bundle",
 			);
 			name = "[CP] Copy Pods Resources";
 			outputPaths = (
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EASClient_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoApplication_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXConstants.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoConstants_privacy.bundle",
-				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoNotifications_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXUpdates.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoDevice_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoFileSystem_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoNotifications_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/RNCAsyncStorage_resources.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/RNSVGFilters.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ReachabilitySwift.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-Core_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-cxxreact_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-timing_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXDevLauncher.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXDevMenu.bundle",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -586,74 +669,100 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
-				BB68F5CB5E888DA1AB84E40C /* ExpoModulesProvider.swift in Sources */,
-				C0710FF9EBFC9A271D8DC366 /* WatchSessionManager.swift in Sources */,
+				0A720A37119648779FD4B839 /* LinkLoopShortcuts.swift in Sources */,
+				13A23A1073EB4498AD83FB48 /* LinkLoopWidgetBridge.swift in Sources */,
+				2F11CB738899483D8CADEA74 /* LinkLoopWidgetBridge.m in Sources */,
+				35E7D85314BA4370A536B89F /* WatchSessionManager.swift in Sources */,
+				D9AC19D9C65845502C504830 /* ExpoModulesProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA000001WATCH000000000006 /* Sources */ = {
+		641AB1ADECF24BE59AB4A49A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA000001WATCH000000000030 /* LinkLoopWatchApp.swift in Sources */,
-				AA000001WATCH000000000031 /* ContentView.swift in Sources */,
-				AA000001WATCH000000000032 /* GlucoseView.swift in Sources */,
-				AA000001WATCH000000000033 /* GraphView.swift in Sources */,
-				AA000001WATCH000000000034 /* AlertsView.swift in Sources */,
-				AA000001WATCH000000000035 /* SettingsView.swift in Sources */,
-				AA000001WATCH000000000036 /* GlucoseManager.swift in Sources */,
-				AA000001WATCH000000000037 /* ConnectivityManager.swift in Sources */,
-				AA000001WATCH000000000038 /* GlucoseModels.swift in Sources */,
-				AA000001WATCH000000000039 /* Color+LinkLoop.swift in Sources */,
-				AA000001WATCH00000000003A /* PairCodeView.swift in Sources */,
-				AA000001WATCH00000000003B /* HealthKitRelayManager.swift in Sources */,
+				B023875BB6F8480D8BB6D8E2 /* GlucoseLiveActivity.swift in Sources */,
+				82ED9C444E594B8789778536 /* LinkLoopWidgets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AAWIDGET000000000000000006 /* Sources */ = {
+		A0CC1E4118FE45C2A872E2DD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AAWIDGET000000000000000080 /* LinkLoopWatchWidgets.swift in Sources */,
+				E92972866A8C42E8847CEC37 /* ContentView.swift in Sources */,
+				D56DF8620CC5473682B89613 /* Color+LinkLoop.swift in Sources */,
+				498386DE9C8146F5ACAB9BE7 /* LinkLoopWatchApp.swift in Sources */,
+				01F5E961ED6F47E2BB16B3D7 /* ComplicationPushManager.swift in Sources */,
+				C3A1000000000000000000A1 /* GlucoseUnit.swift in Sources */,
+				C3A1000000000000000000A2 /* LocalLowAlert.swift in Sources */,
+				C3A1000000000000000000B1 /* ReloadLedger.swift in Sources */,
+				C3A1000000000000000000A3 /* SyncHealthView.swift in Sources */,
+				3A8E211DC9D548E1BB5A5B60 /* ConnectivityManager.swift in Sources */,
+				2F61B5AB8B204D0DBDBD336B /* GlucoseManager.swift in Sources */,
+				C95BA5A6DF074FF0A1E73BC9 /* HealthKitRelayManager.swift in Sources */,
+				EB1D5721B5544CCFAF932FF0 /* WatchTokenStore.swift in Sources */,
+				93BF74D2EC734C70BAEE91F7 /* GlucoseModels.swift in Sources */,
+				FE5A28E79A584D21B1DC4223 /* AlertsView.swift in Sources */,
+				8527D0FF91044B02B0294E6C /* GlucoseView.swift in Sources */,
+				E94B175126604BEFABD854AC /* GraphView.swift in Sources */,
+				9A87C6192BA9410D9D9D4CE0 /* PairCodeView.swift in Sources */,
+				0656DE1C26B84E85BA9D48A5 /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F7893DF5187F4C7EB9D2E311 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC147E2F1C26461FAFB09772 /* LinkLoopWatchWidgets.swift in Sources */,
+				A1D0F0E1C26461FAFB09772A /* WidgetFreshness.swift in Sources */,
+				A1D0F0E1C26461FAFB0977B2 /* ReloadLedger.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		AA000001WATCH000000000064 /* PBXTargetDependency */ = {
+		5C75A16725884CF692D8A6E6 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = AA000001WATCH000000000002 /* LinkLoopWatch */;
-			targetProxy = AA000001WATCH000000000061 /* PBXContainerItemProxy */;
+			target = E0EC0DEDFFB745749A147925 /* LinkLoopWatchWidgets */;
+			targetProxy = A6188B8158DB402CBC0274BF /* PBXContainerItemProxy */;
 		};
-		AAWIDGET000000000000000061 /* PBXTargetDependency */ = {
+		E4D24609274B40A5AF39E370 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = AAWIDGET000000000000000002 /* LinkLoopWatchWidgets */;
-			targetProxy = AAWIDGET000000000000000060 /* PBXContainerItemProxy */;
+			target = 2E329ADB332546FA99FEE970 /* LinkLoopWatch */;
+			targetProxy = BF6C44C9A1F247D2B1E22B33 /* PBXContainerItemProxy */;
+		};
+		F9E4E16066E64BF197B4D22D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 35FA7A5C59A44A88B0F71774 /* LinkLoopWidgets */;
+			targetProxy = 06DEFD6D7E04434A99E0F608 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = E17D86DED3F06F2349F1FB7C /* Pods-LinkLoop.debug.xcconfig */;
+			baseConfigurationReference = 38E7ED0CAEFFDFB41BC2B30F /* Pods-LinkLoop.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = LinkLoop/LinkLoop.entitlements;
-				CURRENT_PROJECT_VERSION = 65;
+				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"FB_SONARKIT_ENABLED=1",
 				);
 				INFOPLIST_FILE = LinkLoop/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MACOSX_DEPLOYMENT_TARGET = 13.4;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -672,19 +781,20 @@
 		};
 		13B07F951A680F5B00A75B9A /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = ACFC081FF2240B454CE3BF56 /* Pods-LinkLoop.release.xcconfig */;
+			baseConfigurationReference = D4C81EA4972805D4BB0B4D86 /* Pods-LinkLoop.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = LinkLoop/LinkLoop.entitlements;
-				CURRENT_PROJECT_VERSION = 65;
+				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = LinkLoop/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MACOSX_DEPLOYMENT_TARGET = 13.4;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -697,8 +807,108 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = CT3KS56744;
+				CODE_SIGN_IDENTITY = "iPhone Distribution: VibeCMD LLC (CT3KS56744)";
+				PROVISIONING_PROFILE_SPECIFIER = "*[expo] com.vibecmd.linkloop AppStore 2026-03-28T04:22:19.389Z";
 			};
 			name = Release;
+		};
+		2FBDB8A8750C47B89A60B332 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = LinkLoopWidgets/LinkLoopWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 220;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CT3KS56744;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LinkLoopWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "iPhone Distribution: VibeCMD LLC (CT3KS56744)";
+				PROVISIONING_PROFILE_SPECIFIER = "*[expo] com.vibecmd.linkloop.widgets AppStore 2026-04-11T22:31:45.116Z";
+			};
+			name = Release;
+		};
+		3B12554152414FE8AFCED4CF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = LinkLoopWidgets/LinkLoopWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 220;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CT3KS56744;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LinkLoopWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.1.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		56491E94E86C41BA9E2786F7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = LinkLoopWatch/LinkLoopWatch.entitlements;
+				CURRENT_PROJECT_VERSION = 220;
+				DEVELOPMENT_TEAM = CT3KS56744;
+				ENABLE_PREVIEWS = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LinkLoopWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 2.1.0;
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
 		};
 		83CBBA201A601CBA00E9B192 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -747,7 +957,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					/usr/lib/swift,
 					"$(inherited)",
@@ -755,6 +965,15 @@
 				LIBRARY_SEARCH_PATHS = "$(SDKROOT)/usr/lib/swift\"$(inherited)\"";
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
+				OTHER_CPLUSPLUSFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -803,13 +1022,22 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					/usr/lib/swift,
 					"$(inherited)",
 				);
 				LIBRARY_SEARCH_PATHS = "$(SDKROOT)/usr/lib/swift\"$(inherited)\"";
 				MTL_ENABLE_DEBUG_INFO = NO;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
+				OTHER_CPLUSPLUSFLAGS = (
+					"$(inherited)",
+					"-DRCT_REMOVE_LEGACY_ARCH=1",
+				);
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
@@ -818,69 +1046,44 @@
 			};
 			name = Release;
 		};
-		AA000001WATCH000000000004 /* Debug */ = {
+		B4396C3BB77E4AD3B81D5826 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = LinkLoopWatch/LinkLoopWatch.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 65;
+				CODE_SIGN_ENTITLEMENTS = LinkLoopWatchWidgets/LinkLoopWatchWidgets.entitlements;
+				CURRENT_PROJECT_VERSION = 220;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CT3KS56744;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = LinkLoopWatch/Info.plist;
+				INFOPLIST_FILE = LinkLoopWatchWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
-				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 10.0;
-			};
-			name = Debug;
-		};
-		AA000001WATCH000000000005 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = LinkLoopWatch/LinkLoopWatch.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 65;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = LinkLoopWatch/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 2.1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "iPhone Distribution: VibeCMD LLC (CT3KS56744)";
+				PROVISIONING_PROFILE_SPECIFIER = "*[expo] com.vibecmd.linkloop.watchkitapp.widgets AppStore 2026-03-08T21:48:00.555Z";
 			};
 			name = Release;
 		};
-		AAWIDGET000000000000000004 /* Debug */ = {
+		D5AAAEA21B594FD7B33A4509 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LinkLoopWatchWidgets/LinkLoopWatchWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 65;
+				CURRENT_PROJECT_VERSION = 220;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CT3KS56744;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LinkLoopWatchWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -888,13 +1091,13 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 2.1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
 				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -902,31 +1105,35 @@
 			};
 			name = Debug;
 		};
-		AAWIDGET000000000000000005 /* Release */ = {
+		EE8FE28FA1EC4F1DB066CF6C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = LinkLoopWatchWidgets/LinkLoopWatchWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 65;
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = LinkLoopWatch/LinkLoopWatch.entitlements;
+				CURRENT_PROJECT_VERSION = 220;
+				DEVELOPMENT_TEAM = CT3KS56744;
+				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = LinkLoopWatchWidgets/Info.plist;
+				INFOPLIST_FILE = LinkLoopWatch/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.1;
+				MARKETING_VERSION = 2.1.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vibecmd.linkloop.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "iPhone Distribution: VibeCMD LLC (CT3KS56744)";
+				PROVISIONING_PROFILE_SPECIFIER = "*[expo] com.vibecmd.linkloop.watchkitapp AppStore 2026-03-08T21:47:46.426Z";
 			};
 			name = Release;
 		};
@@ -942,6 +1149,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		42E78605313D4016B145930D /* Build configuration list for PBXNativeTarget "LinkLoopWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D5AAAEA21B594FD7B33A4509 /* Debug */,
+				B4396C3BB77E4AD3B81D5826 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		83CBB9FA1A601CBA00E9B192 /* Build configuration list for PBXProject "LinkLoop" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -951,20 +1167,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA000001WATCH000000000003 /* Build configuration list for PBXNativeTarget "LinkLoopWatch" */ = {
+		B2444D039C7F424DBB5EAE41 /* Build configuration list for PBXNativeTarget "LinkLoopWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				AA000001WATCH000000000004 /* Debug */,
-				AA000001WATCH000000000005 /* Release */,
+				3B12554152414FE8AFCED4CF /* Debug */,
+				2FBDB8A8750C47B89A60B332 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AAWIDGET000000000000000003 /* Build configuration list for PBXNativeTarget "LinkLoopWatchWidgets" */ = {
+		B3C466A29686450082CFA35C /* Build configuration list for PBXNativeTarget "LinkLoopWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				AAWIDGET000000000000000004 /* Debug */,
-				AAWIDGET000000000000000005 /* Release */,
+				56491E94E86C41BA9E2786F7 /* Debug */,
+				EE8FE28FA1EC4F1DB066CF6C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

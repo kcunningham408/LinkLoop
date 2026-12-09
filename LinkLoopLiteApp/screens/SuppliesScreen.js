@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { suppliesAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const SUPPLY_CATEGORIES = [
   { value: 'insulin', label: 'Insulin', emoji: '💉' },
   { value: 'test_strips', label: 'Test Strips', emoji: '🔬' },
@@ -23,10 +24,10 @@ const SUPPLY_CATEGORIES = [
 ];
 
 const getStatusInfo = (daysLeft) => {
-  if (daysLeft <= 3) return { label: 'Reorder Soon', color: '#FF6B6B', bg: '#2A1A1A' };
-  if (daysLeft <= 7) return { label: 'Low', color: '#FF7B93', bg: '#2A1E2E' };
-  if (daysLeft <= 14) return { label: 'Good', color: '#4A90D9', bg: '#1A2235' };
-  return { label: 'Well Stocked', color: '#4A90D9', bg: '#1A2235' };
+  if (daysLeft <= 3) return { label: 'Reorder Soon', color: T('#CC2222', 'text'), bg: T('#2A1A1A', 'text') };
+  if (daysLeft <= 7) return { label: 'Low', color: T('#CC2222', 'text'), bg: T('#2A1E2E', 'text') };
+  if (daysLeft <= 14) return { label: 'Good', color: T('#5EA8E8', 'text'), bg: T('#1A1D20', 'text') };
+  return { label: 'Well Stocked', color: T('#5EA8E8', 'text'), bg: T('#1A1D20', 'text') };
 };
 
 export default function SuppliesScreen() {
@@ -48,7 +49,7 @@ export default function SuppliesScreen() {
       const data = await suppliesAPI.getAll();
       setSupplies(data);
     } catch (err) {
-      console.log('Load supplies error:', err);
+      // supplies load failed — UI shows empty state
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -118,8 +119,8 @@ export default function SuppliesScreen() {
               <Text style={styles.summaryNumber}>{supplies.length}</Text>
               <Text style={styles.summaryLabel}>Items Tracked</Text>
             </View>
-            <View style={[styles.summaryItem, { borderLeftWidth: 1, borderRightWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }]}>
-              <Text style={[styles.summaryNumber, { color: needsRefill > 0 ? '#FF6B6B' : accent }]}>{needsRefill}</Text>
+            <View style={[styles.summaryItem, { borderLeftWidth: 1, borderRightWidth: 1, borderColor: T('rgba(255,255,255,0.16)', 'border') }]}>
+              <Text style={[styles.summaryNumber, { color: needsRefill > 0 ? T('#CC2222', 'text') : accent }]}>{needsRefill}</Text>
               <Text style={styles.summaryLabel}>Needs Refill</Text>
             </View>
             <View style={styles.summaryItem}>
@@ -176,7 +177,8 @@ export default function SuppliesScreen() {
         </TouchableOpacity>
         </GlassCard>
 
-        {/* Usage Insights */}
+        {/* Usage Insights — only show when tracking supplies */}
+        {supplies.length > 0 && (
         <GlassCard accent={accent} style={{ marginBottom: 20 }}>
           <Text style={styles.sectionTitle}>Usage Insights</Text>
           <View style={styles.insightItem}>
@@ -205,8 +207,10 @@ export default function SuppliesScreen() {
             </View>
           </View>
         </GlassCard>
+        )}
 
-        {/* Smart Reminders */}
+        {/* Smart Reminders — only show when tracking supplies */}
+        {supplies.length > 0 && (
         <GlassCard accent={accent} style={{ marginBottom: 20 }}>
           <Text style={styles.sectionTitle}>Smart Reminders</Text>
           {supplies.filter(s => getActualDaysLeft(s) <= 7).length > 0 ? (
@@ -225,6 +229,7 @@ export default function SuppliesScreen() {
             </View>
           )}
         </GlassCard>
+        )}
         </FadeIn>
       </View>
 
@@ -263,7 +268,7 @@ export default function SuppliesScreen() {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveButton, { backgroundColor: accent }]} onPress={handleAddSupply} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Add Supply</Text>}
+                {saving ? <ActivityIndicator color={T("#fff", 'text')} /> : <Text style={styles.saveButtonText}>Add Supply</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -273,7 +278,7 @@ export default function SuppliesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 20 },
   summaryTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginBottom: 15, textAlign: 'center' },
@@ -297,8 +302,8 @@ const styles = StyleSheet.create({
   addButton: { padding: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderStyle: 'dashed', borderRadius: 14 },
   addButtonIcon: { fontSize: TYPE.h3, marginRight: 10 },
   addButtonText: { fontSize: TYPE.lg, fontWeight: TYPE.semibold },
-  sectionTitle: { fontSize: TYPE.xl, fontWeight: TYPE.bold, color: '#fff', marginBottom: 15 },
-  insightItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' },
+  sectionTitle: { fontSize: TYPE.xs, fontWeight: TYPE.bold, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: 2.5, marginBottom: 15 },
+  insightItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.10)' },
   insightEmoji: { fontSize: TYPE.h3, marginRight: 12 },
   insightInfo: { flex: 1 },
   insightTitle: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', marginBottom: 2 },
@@ -307,20 +312,20 @@ const styles = StyleSheet.create({
   reminderEmoji: { fontSize: 20, marginRight: 10 },
   reminderText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.70)', flex: 1, lineHeight: 20 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: 'rgba(10,18,40,0.96)', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 25, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  modalContent: { backgroundColor: 'rgba(16,18,20,0.96)', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 25, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   modalTitle: { fontSize: TYPE.xxl, fontWeight: TYPE.bold, color: '#fff', marginBottom: 20, textAlign: 'center' },
   inputLabel: { fontSize: TYPE.md, fontWeight: TYPE.semibold, color: 'rgba(255,255,255,0.70)', marginBottom: 8, marginTop: 10 },
-  input: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 14, fontSize: TYPE.lg, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#fff' },
+  input: { backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 12, padding: 14, fontSize: TYPE.lg, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', color: '#fff' },
   inputRow: { flexDirection: 'row', marginTop: 5 },
   catScroll: { marginBottom: 5 },
-  catChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', marginRight: 8 },
+  catChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.10)', flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', marginRight: 8 },
   catChipActive: { borderColor: 'transparent' },
   catEmoji: { fontSize: TYPE.lg, marginRight: 6 },
   catLabel: { fontSize: 13, color: 'rgba(255,255,255,0.55)' },
   catLabelActive: { color: '#fff', fontWeight: TYPE.semibold },
   modalButtons: { flexDirection: 'row', marginTop: 25, gap: 12 },
-  cancelButton: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  cancelButton: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   cancelButtonText: { fontSize: TYPE.lg, color: 'rgba(255,255,255,0.70)', fontWeight: TYPE.semibold },
   saveButton: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
   saveButtonText: { fontSize: TYPE.lg, color: '#fff', fontWeight: TYPE.bold },
-});
+}));

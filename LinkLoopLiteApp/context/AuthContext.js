@@ -2,7 +2,9 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { authAPI, clearToken, getCachedUser, getToken, setCachedUser, userAPI, usersAPI } from '../services/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { authAPI, clearToken, getCachedUser, getToken, isDemoMode, setCachedUser, setDemoMode as setApiDemoMode, setOnAuthExpired, userAPI, usersAPI } from '../services/api';
+import { DEMO_MODE_KEY, DEMO_USER } from '../services/demoData';
 
 const AuthContext = createContext(null);
 
@@ -51,7 +53,7 @@ async function registerPushToken() {
       projectId: 'fe571b30-5832-4068-b4cd-327399d778c6',
     });
     const token = tokenData.data;
-    console.log('[Push] Token:', token);
+    // Never log push tokens — they are bearer credentials for this device.
 
     // Send timezone alongside push token so the server can schedule
     // time-sensitive notifications (e.g. 7 PM daily insights) in the user's local time
@@ -67,9 +69,15 @@ export function AuthProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [circleRemoved, setCircleRemoved] = useState(false);
+  const [isDemo, setIsDemo] = useState(false);
 
   useEffect(() => {
     checkAuth();
+    // Register the 401 callback so expired tokens mid-session trigger logout
+    setOnAuthExpired(() => {
+      setUser(null);
+      setIsAuthenticated(false);
+    });
   }, []);
 
   // Listen for incoming push notifications while app is foregrounded
@@ -86,6 +94,18 @@ export function AuthProvider({ children }) {
 
   const checkAuth = async () => {
     try {
+      // Demo mode (B2): a persisted demo flag restores the sample-data
+      // session with no token and no network. Checked first so a real
+      // account's token is never touched while demo is on.
+      const demoFlag = await AsyncStorage.getItem(DEMO_MODE_KEY).catch(() => null);
+      if (demoFlag === 'true' || isDemoMode()) {
+        setApiDemoMode(true);
+        setIsDemo(true);
+        setUser(DEMO_USER);
+        setIsAuthenticated(true);
+        setIsLoading(false);
+        return;
+      }
       const token = await getToken();
       if (!token) {
         setIsLoading(false);
@@ -126,6 +146,15 @@ export function AuthProvider({ children }) {
         // Register push token in the background after successful auth restore
         registerPushToken().catch(() => {});
       } catch (networkError) {
+        const msg = networkError.message || '';
+        // JWT expired/invalid — the server returned 401. Force logout.
+        if (msg.includes('Token is not valid') || msg.includes('authorization denied')) {
+          await clearToken();
+          setUser(null);
+          setIsAuthenticated(false);
+          setIsLoading(false);
+          return;
+        }
         // Network unavailable but we have a valid cached user — that's fine
         if (!cached) {
           // No cache + network failed = force logout
@@ -134,8 +163,11 @@ export function AuthProvider({ children }) {
         }
       }
     } catch (error) {
+      // A failed auth CHECK is not a sign-out: network errors, storage
+      // errors, or a malformed profile must not delete the stored token
+      // (and must never reach the Watch). Genuine 401 verdicts are
+      // handled inside apiRequest / the verify catch above.
       console.log('Auth check failed:', error.message);
-      await clearToken();
     } finally {
       setIsLoading(false);
     }
@@ -159,7 +191,34 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  // ── Demo mode (B2) ──────────────────────────────────────────────
+  // No server account and no credentials: the API layer serves sample
+  // data for Alex and blocks writes. The real account's token and
+  // cached profile are deliberately left untouched.
+  const enterDemo = async () => {
+    setApiDemoMode(true);
+    setIsDemo(true);
+    try { await AsyncStorage.setItem(DEMO_MODE_KEY, 'true'); } catch {}
+    setUser(DEMO_USER);
+    setIsAuthenticated(true);
+    setIsLoading(false);
+  };
+
+  const exitDemo = async () => {
+    setApiDemoMode(false);
+    setIsDemo(false);
+    try { await AsyncStorage.removeItem(DEMO_MODE_KEY); } catch {}
+    setUser(null);
+    setIsAuthenticated(false);
+  };
+
   const logout = async () => {
+    // In demo there is nothing to sign out of — and authAPI.logout()
+    // would delete the REAL account's stored token. Exit demo instead.
+    if (isDemo || isDemoMode()) {
+      await exitDemo();
+      return;
+    }
     await authAPI.logout();
     setUser(null);
     setIsAuthenticated(false);
@@ -173,7 +232,7 @@ export function AuthProvider({ children }) {
 
   const deleteAccount = async () => {
     await userAPI.deleteAccount();
-    await clearToken();
+    await clearToken(true);
     setUser(null);
     setIsAuthenticated(false);
   };
@@ -182,7 +241,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, isAuthenticated, circleRemoved, login, register, logout, updateUser, deleteAccount, checkAuth, clearCircleRemoved }}
+      value={{ user, isLoading, isAuthenticated, circleRemoved, isDemo, enterDemo, exitDemo, login, register, logout, updateUser, deleteAccount, checkAuth, clearCircleRemoved }}
     >
       {children}
     </AuthContext.Provider>

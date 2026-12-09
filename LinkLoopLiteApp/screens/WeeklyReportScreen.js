@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
+import { BarChartIcon, HeartShieldIcon, RobotIcon, ShareIcon } from '../components/ScreenIcons';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
@@ -13,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { insightsAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 export default function WeeklyReportScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -29,7 +31,6 @@ export default function WeeklyReportScreen() {
       const data = await insightsAPI.getWeeklyReport();
       setReport(data.report || null);
     } catch (err) {
-      console.log('Weekly report load error:', err?.message || err);
       setReport(null);
     } finally {
       setLoading(false);
@@ -48,14 +49,10 @@ export default function WeeklyReportScreen() {
     const trends = report.trends;
     let msg = `∞ LinkLoop — Weekly Report Card\n📅 ${report.userName}'s Week\n\n`;
     msg += `📊 ${tw.readingCount} readings\n`;
-    msg += `🎯 ${tw.tir}% Time in Range\n`;
     msg += `📈 Avg: ${tw.avg} mg/dL\n`;
     msg += `🔻 ${tw.lowCount} lows · 🔺 ${tw.highCount} highs\n`;
-    if (trends) {
-      msg += `\n${trends.tirChange >= 0 ? '⬆️' : '⬇️'} TIR ${trends.tirChange >= 0 ? '+' : ''}${trends.tirChange}% vs last week\n`;
-    }
-    if (report.bestDay) {
-      msg += `\n⭐ Best day: ${report.bestDay.dayName} (${report.bestDay.tir}% TIR)`;
+    if (trends && Number.isFinite(trends.avgChange)) {
+      msg += `\n${trends.avgChange > 0 ? '⬆️' : trends.avgChange < 0 ? '⬇️' : '➡️'} Avg ${trends.avgChange > 0 ? '+' : ''}${trends.avgChange} mg/dL vs last week\n`;
     }
     try { await Share.share({ message: msg }); } catch {}
   };
@@ -67,26 +64,11 @@ export default function WeeklyReportScreen() {
   };
 
   const getTrendColor = (val, goodDirection = 'up') => {
-    if (val === 0) return '#C8C8C8';
-    if (goodDirection === 'up') return val > 0 ? '#4CAF50' : '#FF6B6B';
-    return val < 0 ? '#4CAF50' : '#FF6B6B';
+    if (val === 0) return T('#C8C8C8', 'text');
+    if (goodDirection === 'up') return val > 0 ? T('#9AA3AD', 'text') : T('#CC2222', 'text');
+    return val < 0 ? T('#9AA3AD', 'text') : T('#CC2222', 'text');
   };
 
-  const getGradeEmoji = (tir) => {
-    if (tir >= 90) return '🌟';
-    if (tir >= 80) return '⭐';
-    if (tir >= 70) return '✅';
-    if (tir >= 50) return '🔄';
-    return '💪';
-  };
-
-  const getGradeLabel = (tir) => {
-    if (tir >= 90) return 'Outstanding';
-    if (tir >= 80) return 'Excellent';
-    if (tir >= 70) return 'Great';
-    if (tir >= 50) return 'Building';
-    return 'Keep Going';
-  };
 
   return (
     <ScrollView
@@ -95,7 +77,8 @@ export default function WeeklyReportScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[accent]} tintColor={accent} />}
     >
       <ScreenHeader
-        title="📊 Weekly Report"
+        title="Weekly Report"
+        icon={<BarChartIcon size={26} tint={accent} />}
         subtitle="Your glucose week at a glance"
       />
 
@@ -108,7 +91,7 @@ export default function WeeklyReportScreen() {
         ) : !report ? (
           <FadeIn delay={0}>
             <View style={styles.emptyState}>
-              <Text style={styles.emptyEmoji}>📊</Text>
+              <BarChartIcon size={50} tint={accent} />
               <Text style={styles.emptyTitle}>No Report Yet</Text>
               <Text style={styles.emptyText}>
                 Log glucose readings throughout the week to generate your personalized weekly report card!
@@ -117,113 +100,69 @@ export default function WeeklyReportScreen() {
           </FadeIn>
         ) : (
           <>
-            {/* Grade Card */}
+            {/* Grade + AI Narrative (merged) */}
             <FadeIn delay={stagger(0, 80)}>
               <GlassCard accent={accent} glow>
                 <View style={styles.gradeCard}>
-                  <Text style={styles.gradeEmoji}>{getGradeEmoji(report.thisWeek.tir)}</Text>
-                  <Text style={styles.gradeLabel}>{getGradeLabel(report.thisWeek.tir)}</Text>
+                  <Text style={styles.gradeLabel}>{report.thisWeek.avg} mg/dL</Text>
                   <Text style={styles.gradeSub}>
-                    {report.thisWeek.tir}% Time in Range · {report.thisWeek.readingCount} readings
+                    Average · {report.thisWeek.readingCount} readings
                   </Text>
                   <Text style={styles.dateRange}>
                     {new Date(report.weekOf).toLocaleDateString([], { month: 'short', day: 'numeric' })} — {new Date(report.endDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                   </Text>
+                  {report.aiNarrative && (
+                    <View style={styles.narrativeInline}>
+                      <View style={styles.narrativeIcon}><RobotIcon size={20} tint={accent} /></View>
+                      <Text style={styles.narrativeText}>{report.aiNarrative}</Text>
+                    </View>
+                  )}
                 </View>
               </GlassCard>
             </FadeIn>
 
-            {/* AI Narrative */}
-            {report.aiNarrative && (
-              <FadeIn delay={stagger(1, 80)}>
-                <GlassCard accent={accent}>
-                  <View style={styles.narrativeCard}>
-                    <Text style={styles.narrativeIcon}>🤖</Text>
-                    <Text style={styles.narrativeText}>{report.aiNarrative}</Text>
-                  </View>
-                </GlassCard>
-              </FadeIn>
-            )}
-
-            {/* Key Stats */}
-            <FadeIn delay={stagger(2, 80)}>
+            {/* Key Stats + Trends (merged) */}
+            <FadeIn delay={stagger(1, 80)}>
               <GlassCard>
                 <Text style={styles.sectionTitle}>This Week's Numbers</Text>
                 <View style={styles.statsGrid}>
-                  <StatBox label="Avg Glucose" value={`${report.thisWeek.avg}`} unit="mg/dL" color="#FF7B93" />
-                  <StatBox label="TIR" value={`${report.thisWeek.tir}%`} color="#4CAF50" />
-                  <StatBox label="Lows" value={`${report.thisWeek.lowCount}`} color="#FF6B6B" />
-                  <StatBox label="Highs" value={`${report.thisWeek.highCount}`} color="#FF7B93" />
-                  <StatBox label="CV" value={`${report.thisWeek.cv}%`} color="#B0B0B0" />
+                  <StatBox label="Avg Glucose" value={`${report.thisWeek.avg}`} unit="mg/dL" color={T("#CC2222", 'text')} />
+                  <StatBox label="Lows" value={`${report.thisWeek.lowCount}`} color={T("#CC2222", 'text')} />
+                  <StatBox label="Highs" value={`${report.thisWeek.highCount}`} color={T("#CC2222", 'text')} />
+                  <StatBox label="CV" value={`${report.thisWeek.cv}%`} color={T("#B0B0B0", 'text')} />
                   <StatBox label="Est. GMI" value={`${report.thisWeek.gmi}%`} color={accent} />
                 </View>
+                {report.trends && (
+                  <>
+                    <View style={styles.trendsDivider} />
+                    <Text style={[styles.sectionTitle, { marginTop: 8 }]}>vs. Last Week</Text>
+                    <View style={styles.trendsGrid}>
+                      <TrendRow label="Avg Glucose" value={report.trends.avgChange} suffix=" mg/dL" good="down" />
+                      <TrendRow label="Variability (CV)" value={report.trends.cvChange} suffix="%" good="down" />
+                      <TrendRow label="Readings Logged" value={report.trends.readingsChange} suffix="" good="up" />
+                    </View>
+                  </>
+                )}
               </GlassCard>
             </FadeIn>
 
-            {/* Trends vs Last Week */}
-            {report.trends && (
-              <FadeIn delay={stagger(3, 80)}>
-                <GlassCard>
-                  <Text style={styles.sectionTitle}>vs. Last Week</Text>
-                  <View style={styles.trendsGrid}>
-                    <TrendRow
-                      label="Time in Range"
-                      value={report.trends.tirChange}
-                      suffix="%"
-                      good="up"
-                    />
-                    <TrendRow
-                      label="Avg Glucose"
-                      value={report.trends.avgChange}
-                      suffix=" mg/dL"
-                      good="down"
-                    />
-                    <TrendRow
-                      label="Variability (CV)"
-                      value={report.trends.cvChange}
-                      suffix="%"
-                      good="down"
-                    />
-                    <TrendRow
-                      label="Readings Logged"
-                      value={report.trends.readingsChange}
-                      suffix=""
-                      good="up"
-                    />
-                  </View>
-                </GlassCard>
-              </FadeIn>
-            )}
-
             {/* Daily Breakdown */}
             {report.dailyBreakdown && report.dailyBreakdown.length > 0 && (
-              <FadeIn delay={stagger(4, 80)}>
+              <FadeIn delay={stagger(2, 80)}>
                 <GlassCard>
                   <Text style={styles.sectionTitle}>Day by Day</Text>
                   {report.dailyBreakdown.map((day, i) => {
-                    const isBest = report.bestDay && day.date === report.bestDay.date;
-                    const isToughest = report.toughestDay && day.date === report.toughestDay.date && report.dailyBreakdown.length > 1;
                     return (
                       <View key={day.date} style={[styles.dayRow, i < report.dailyBreakdown.length - 1 && styles.dayRowBorder]}>
                         <View style={styles.dayInfo}>
                           <Text style={styles.dayName}>
                             {day.dayName}
-                            {isBest ? ' ⭐' : isToughest ? ' 💪' : ''}
                           </Text>
                           <Text style={styles.dayDate}>{day.readingCount} readings</Text>
                         </View>
                         <View style={styles.dayStats}>
-                          <Text style={[styles.dayTir, { color: day.tir >= 70 ? '#4CAF50' : day.tir >= 50 ? '#FF7B93' : '#FF6B6B' }]}>
-                            {day.tir}%
-                          </Text>
-                          <Text style={styles.dayAvg}>avg {day.avg}</Text>
-                        </View>
-                        {/* Mini TIR bar */}
-                        <View style={styles.dayBarBg}>
-                          <View style={[styles.dayBarFill, {
-                            width: `${Math.max(day.tir, 3)}%`,
-                            backgroundColor: day.tir >= 70 ? '#4CAF50' : day.tir >= 50 ? '#FF7B93' : '#FF6B6B',
-                          }]} />
+                          <Text style={styles.dayTir}>{day.avg}</Text>
+                          <Text style={styles.dayAvg}>avg mg/dL</Text>
                         </View>
                       </View>
                     );
@@ -234,7 +173,7 @@ export default function WeeklyReportScreen() {
 
             {/* Mood Summary */}
             {report.moodSummary && report.moodSummary.count > 0 && (
-              <FadeIn delay={stagger(5, 80)}>
+              <FadeIn delay={stagger(3, 80)}>
                 <GlassCard>
                   <Text style={styles.sectionTitle}>Mood This Week</Text>
                   <View style={styles.moodRow}>
@@ -249,18 +188,36 @@ export default function WeeklyReportScreen() {
               </FadeIn>
             )}
 
+            {/* Coach experiments — things to try next week */}
+            {report.experiments && report.experiments.length > 0 && (
+              <FadeIn delay={stagger(4, 80)}>
+                <GlassCard>
+                  <Text style={styles.sectionTitle}>Try This Week</Text>
+                  {report.experiments.map((exp, i) => (
+                    <View key={exp.title} style={[styles.experimentRow, i < report.experiments.length - 1 && styles.experimentRowBorder]}>
+                      <Text style={styles.experimentEmoji}>{exp.emoji}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.experimentTitle}>{exp.title}</Text>
+                        <Text style={styles.experimentText}>{exp.text}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </GlassCard>
+              </FadeIn>
+            )}
+
             {/* Share Button */}
-            <FadeIn delay={stagger(6, 80)}>
+            <FadeIn delay={stagger(4, 80)}>
               <TouchableOpacity style={[styles.shareBtn, { backgroundColor: accent }]} onPress={shareReport} activeOpacity={0.8}>
-                <Text style={styles.shareBtnText}>📤 Share Report</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}><ShareIcon size={14} tint={T("#fff", 'text')} /><Text style={[styles.shareBtnText, { marginLeft: 5 }]}>Share Report</Text></View>
               </TouchableOpacity>
             </FadeIn>
 
             {/* Disclaimer */}
-            <FadeIn delay={stagger(7, 80)}>
+            <FadeIn delay={stagger(5, 80)}>
               <GlassCard>
                 <View style={styles.disclaimerRow}>
-                  <Text style={styles.disclaimerIcon}>💚</Text>
+                  <View style={styles.disclaimerIcon}><HeartShieldIcon size={20} tint={T("#9AA3AD", 'text')} /></View>
                   <Text style={styles.disclaimerText}>
                     This report is based on the data you logged in your wellness journal. It's not a medical report — always work with your care team for health decisions.
                   </Text>
@@ -288,7 +245,7 @@ function TrendRow({ label, value, suffix, good }) {
   const icon = value > 0 ? '⬆️' : value < 0 ? '⬇️' : '➡️';
   const isGood = good === 'up' ? value > 0 : good === 'down' ? value < 0 : false;
   const isBad = good === 'up' ? value < 0 : good === 'down' ? value > 0 : false;
-  const color = value === 0 ? '#C8C8C8' : isGood ? '#4CAF50' : isBad ? '#FF6B6B' : '#B0B0B0';
+  const color = value === 0 ? T('#C8C8C8', 'text') : isGood ? T('#9AA3AD', 'text') : isBad ? T('#CC2222', 'text') : T('#B0B0B0', 'text');
 
   return (
     <View style={styles.trendRow}>
@@ -300,7 +257,7 @@ function TrendRow({ label, value, suffix, good }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, paddingBottom: 40 },
 
@@ -319,13 +276,17 @@ const styles = StyleSheet.create({
   gradeSub: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.40)', marginBottom: 6 },
   dateRange: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)' },
 
-  // AI Narrative
+  // AI Narrative (inline in grade card)
+  narrativeInline: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)' },
   narrativeCard: { flexDirection: 'row', alignItems: 'flex-start' },
-  narrativeIcon: { fontSize: TYPE.h2, marginRight: 12, marginTop: 2 },
-  narrativeText: { flex: 1, fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', lineHeight: 22, fontStyle: 'italic' },
+  narrativeIcon: { fontSize: TYPE.lg, marginRight: 8, marginTop: 2 },
+  narrativeText: { flex: 1, fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', lineHeight: 20, fontStyle: 'italic' },
+
+  // Trends divider
+  trendsDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.16)', marginVertical: 12 },
 
   // Section
-  sectionTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginBottom: 14 },
+  sectionTitle: { fontSize: TYPE.xs, fontWeight: TYPE.bold, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: 2.5, marginBottom: 14 },
 
   // Stats Grid
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 0 },
@@ -336,33 +297,38 @@ const styles = StyleSheet.create({
 
   // Trends
   trendsGrid: {},
-  trendRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' },
+  trendRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.10)' },
   trendLabel: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.40)' },
   trendValue: { fontSize: TYPE.md, fontWeight: TYPE.bold },
 
   // Daily breakdown
   dayRow: { paddingVertical: 12 },
-  dayRowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' },
+  dayRowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.10)' },
   dayInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   dayName: { fontSize: TYPE.md, fontWeight: TYPE.bold, color: '#fff' },
   dayDate: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)' },
   dayStats: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   dayTir: { fontSize: TYPE.lg, fontWeight: TYPE.bold },
   dayAvg: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.45)' },
-  dayBarBg: { height: 6, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 3 },
+  dayBarBg: { height: 6, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 3 },
   dayBarFill: { height: 6, borderRadius: 3 },
 
   // Mood
   moodRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  experimentRow: { flexDirection: 'row', gap: 10, paddingVertical: 10 },
+  experimentRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)' },
+  experimentEmoji: { fontSize: 18, marginTop: 1 },
+  experimentTitle: { color: '#fff', fontSize: 14, fontWeight: TYPE.bold, marginBottom: 2 },
+  experimentText: { color: 'rgba(255,255,255,0.65)', fontSize: 12.5, lineHeight: 18 },
   moodStat: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.40)' },
   moodTop: { fontSize: TYPE.md, color: '#fff', fontWeight: TYPE.semibold },
 
   // Share
-  shareBtn: { borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginVertical: 16 },
+  shareBtn: { borderRadius: 20, paddingVertical: 16, alignItems: 'center', marginVertical: 16 },
   shareBtnText: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff' },
 
   // Disclaimer
   disclaimerRow: { flexDirection: 'row', alignItems: 'flex-start' },
   disclaimerIcon: { fontSize: TYPE.xxl, marginRight: 10, marginTop: 2 },
   disclaimerText: { flex: 1, fontSize: TYPE.sm, color: 'rgba(255,255,255,0.45)', lineHeight: 18 },
-});
+}));

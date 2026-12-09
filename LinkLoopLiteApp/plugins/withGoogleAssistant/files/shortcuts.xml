@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="log_glucose"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_log_glucose_short"
+        android:shortcutLongLabel="@string/shortcut_log_glucose_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="linkloop://log-glucose"
+            android:targetPackage="com.vibecmd.linkloop"
+            android:targetClass="com.vibecmd.linkloop.MainActivity" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="view_glucose"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_view_glucose_short"
+        android:shortcutLongLabel="@string/shortcut_view_glucose_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="linkloop://glucose"
+            android:targetPackage="com.vibecmd.linkloop"
+            android:targetClass="com.vibecmd.linkloop.MainActivity" />
+    </shortcut>
+</shortcuts>

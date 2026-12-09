@@ -12,9 +12,10 @@ dist/
 web-build/
 builds/
 archive-output/
-_.ipa
-_.apk
-\*.aab
+*.ipa
+*.apk
+*.aab
+*.xcarchive
 
 # Android build cache (EAS builds from source)
 
@@ -29,16 +30,23 @@ ios/build/
 # Store assets & docs (not needed for build)
 
 app-store/
-\*.md
+*.md
 
-# Secrets
+# Secrets (never ship keystores, private keys, or signing material to EAS)
 
-_.jks
-_.p8
-_.p12
-_.key
-\*.mobileprovision
+credentials.json
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
 .env
+
+# Git + local tooling
+
+.git/
+.eas/
 
 # OS
 
@@ -51,7 +59,7 @@ Thumbs.db
 
 # Windows scripts
 
-\*.bat
+*.bat
 
 # Misc
 

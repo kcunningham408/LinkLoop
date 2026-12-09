@@ -1,13 +1,15 @@
-# LinkLoop Lite — App Store Submission Notes
+# LinkLoop — App Store Submission Notes
+
+> Corrected 2026-10-18: app name, bundle ID, version, and server URLs below now match app.json and the live server. Earlier versions of this doc had all four wrong. The demo account no longer has a default password (see Demo section).
 
 This document collects values and instructions you can copy into App Store Connect when you create the app and submit builds. It also includes steps we prepared in the repo to help with review (demo account seed, env example, and build hints).
 
 --
 
 Basic app values (from `app.json`)
-- App name: LinkLoop Lite
-- Bundle identifier: com.vibecmd.linklooplite
-- Version: 1.0.0
+- App name: LinkLoop
+- Bundle identifier: com.vibecmd.linkloop
+- Version: 2.0.0 (iOS build 212, Android versionCode 51)
 
 Suggested SKU: linkloop-lite-001
 
@@ -16,9 +18,9 @@ Owner: kcunningham408
 Description (short): Lightweight T1D glucose tracking with Care Circle sharing and AI-powered insights.
 
 Support / Privacy / Terms URLs (server hosts static pages)
-- Support URL: https://linkloop-lite-server.onrender.com/support
-- Privacy Policy URL: https://linkloop-lite-server.onrender.com/privacy
-- Terms URL: https://linkloop-lite-server.onrender.com/terms
+- Support URL: https://linkloop-9l3x.onrender.com/support
+- Privacy Policy URL: https://linkloop-9l3x.onrender.com/privacy
+- Terms URL: https://linkloop-9l3x.onrender.com/terms
 
 If you don't yet have a deployed server, you can deploy `LinkLoopLiteServer/` (it serves the static pages in `public/`) or host the files elsewhere and update the URLs in App Store Connect.
 
@@ -26,11 +28,11 @@ Demo/Test Account for App Review
 - We added a seeding script at `LinkLoopLiteServer/seedDemoUser.js` which reads `DEMO_USER_EMAIL` and `DEMO_USER_PASSWORD` from environment variables (see `.env.example`).
 - Defaults used by the script:
   - email: demo@linkloop.test
-  - password: DemoPass123!
+  - password: none. DEMO_USER_PASSWORD must be set in the environment or the script exits without seeding (changed 2026-10-18; the old built-in default was removed).
 
 Instructions for reviewers (example):
 - Email: demo@linkloop.test
-- Password: DemoPass123!
+- Password: the value you set in DEMO_USER_PASSWORD when seeding (no default exists)
 - Steps to exercise core flows: sign in → check Home → CGM → Care Circle → Insights → Profile
 
 EAS build / submit notes
@@ -68,9 +70,9 @@ expo start
 ```
 
 Privacy & Data Collection (draft answers for App Store Connect)
-- Data collected: Email or phone (account creation), user name, profile emoji, settings, and glucose readings (user-generated health data). Auth tokens are stored locally on the device (AsyncStorage) to maintain sessions.
+- Data collected: Email or phone (account creation), user name, profile emoji, settings, and glucose readings (health data). Glucose data arrives from sources the user connects: Dexcom (Share sign-in or OAuth), the user's own Nightscout site, Apple Health import (opt-in), or manual entry. Auth tokens are stored on the device in the iOS Keychain / Android Keystore (SecureStore), not AsyncStorage.
 - Data use: To provide app functionality: user authentication, storing and retrieving glucose readings, sharing with care circle members, and generating insights.
-- Third-party services: Expo and related React Native libraries (see `package.json`). No analytics SDKs are included by default.
+- Third-party services: Dexcom (glucose data, only when the user connects it), Nightscout (the user's own instance), Groq (AI insights and Ask Loop, only with the user's in-app consent; receives summarized glucose statistics and questions, never account credentials), Expo push notification service and Apple APNs (alert delivery), Render (server hosting). No advertising or analytics SDKs.
 - Export Compliance: `ITSAppUsesNonExemptEncryption` is set to `false` in `app.json` → you claim no non-exempt encryption.
 
 App Review notes to include when submitting:

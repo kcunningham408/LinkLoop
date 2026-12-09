@@ -12,12 +12,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BloomBackground from '../components/BloomBackground';
 import { FadeIn } from '../config/animations';
+import { ACCENT, SURFACE } from '../config/brand';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { authAPI, circleAPI, pingServer } from '../services/api';
 
+import { getActivePalette, T, themed } from '../config/themeMap';
 // mode: 'landing' | 'login' | 'register' | 'join' | 'forgot' | 'reset'
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -40,7 +42,15 @@ export default function LoginScreen() {
   const resetCodeRef = useRef(null);
   const newPasswordRef = useRef(null);
 
-  const { login, register, checkAuth } = useAuth();
+  const { login, register, checkAuth, enterDemo } = useAuth();
+  // B6: if an auth attempt runs long, the Render server is likely cold —
+  // show a calm warm-up hint instead of a bare spinner.
+  const [showWarming, setShowWarming] = useState(false);
+  useEffect(() => {
+    if (!isLoading) { setShowWarming(false); return undefined; }
+    const t = setTimeout(() => setShowWarming(true), 3000);
+    return () => clearTimeout(t);
+  }, [isLoading]);
   const { palette } = useTheme();
   const accent = palette.warrior;
 
@@ -176,11 +186,27 @@ export default function LoginScreen() {
   // ── Hero section shown when no form is active (landing) ──────────
   const renderHero = () => (
     <View style={styles.heroSection}>
+      <View style={styles.eyebrow}>
+        <View style={styles.eyebrowDot} />
+        <Text style={styles.eyebrowText}>YOUR CARE CIRCLE, CONNECTED</Text>
+      </View>
+
+      <View style={styles.heroMark}>
+        <View style={styles.heroMarkGlow} />
+        <Text style={[styles.heroMarkSymbol, { color: accent }]}>∞</Text>
+      </View>
+
       <View style={styles.logoRow}>
-        <Text style={[styles.logoSymbol, { color: accent }]}>∞</Text>
         <Text style={styles.logoText}>LinkLoop</Text>
       </View>
-      <Text style={styles.tagline}>Real-time glucose sharing{'\n'}for T1D warriors and the people who care</Text>
+      <Text style={styles.heroTitle}>Glucose updates that keep{`\n`}everyone close.</Text>
+      <Text style={styles.tagline}>A calm, private place for families to follow real-time Dexcom data and support the person they love.</Text>
+
+      <View style={styles.trustRow}>
+        <View style={styles.trustItem}><View style={styles.trustDot} /><Text style={styles.trustText}>Live updates</Text></View>
+        <View style={styles.trustDivider} />
+        <View style={styles.trustItem}><View style={styles.trustDot} /><Text style={styles.trustText}>Private circles</Text></View>
+      </View>
 
       {/* Primary CTAs */}
       <TouchableOpacity style={styles.btnSignIn} onPress={() => resetFields('login')}>
@@ -190,19 +216,30 @@ export default function LoginScreen() {
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
-          <Text style={styles.btnSignInText}>Sign In</Text>
+          <Text style={styles.btnSignInText}>Sign in to LinkLoop</Text>
         </LinearGradient>
       </TouchableOpacity>
 
       <TouchableOpacity style={styles.btnJoinCircle} onPress={() => resetFields('join')}>
-        <Text style={styles.btnJoinCircleText}>Join a Circle</Text>
+        <Text style={styles.btnJoinCircleText}>Join with an invite code</Text>
       </TouchableOpacity>
 
       <TouchableOpacity onPress={() => resetFields('register')} style={styles.signUpLink}>
         <Text style={styles.signUpLinkText}>
-          New T1D Warrior?{'  '}
+          Setting up glucose sharing?{'  '}
           <Text style={[styles.signUpLinkBold, { color: accent }]}>Create an account</Text>
         </Text>
+      </TouchableOpacity>
+
+      {/* B2: demo mode — sample data for a fictional warrior, no account needed */}
+      <TouchableOpacity
+        style={styles.btnDemo}
+        onPress={() => { haptic.light(); enterDemo(); }}
+        accessibilityRole="button"
+        accessibilityLabel="Explore the demo with sample data"
+      >
+        <Text style={styles.btnDemoText}>Explore the demo</Text>
+        <Text style={styles.btnDemoSub}>Sample data for Alex — no account needed</Text>
       </TouchableOpacity>
     </View>
   );
@@ -212,8 +249,9 @@ export default function LoginScreen() {
     <View style={styles.formCard}>
 
       {/* Back button */}
-      <TouchableOpacity onPress={() => resetFields('landing')} style={styles.backBtn}>
-        <Text style={[styles.backBtnText, { color: accent }]}>←  Back</Text>
+      <TouchableOpacity onPress={() => resetFields('landing')} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back to welcome screen">
+        <Text style={[styles.backArrow, { color: accent }]}>‹</Text>
+        <Text style={styles.backBtnText}>Back</Text>
       </TouchableOpacity>
 
       {/* Form title */}
@@ -244,7 +282,7 @@ export default function LoginScreen() {
             ref={inviteRef}
             style={[styles.input, styles.inviteInput]}
             placeholder="e.g. A1B2C3D4"
-            placeholderTextColor="#2A6B3A"
+            placeholderTextColor={T("#2A6B3A", 'text')}
             value={inviteCode}
             onChangeText={(t) => setInviteCode(t.toUpperCase())}
             autoCapitalize="characters"
@@ -264,7 +302,7 @@ export default function LoginScreen() {
             ref={nameRef}
             style={styles.input}
             placeholder="Your name"
-            placeholderTextColor="#888"
+            placeholderTextColor={T("#888", 'text')}
             value={name}
             onChangeText={setName}
             autoCapitalize="words"
@@ -302,7 +340,7 @@ export default function LoginScreen() {
             ref={identifierRef}
             style={styles.input}
             placeholder={isForgot || loginMethod === 'email' ? 'your@email.com' : '(555) 123-4567'}
-            placeholderTextColor="#888"
+            placeholderTextColor={T("#888", 'text')}
             value={identifier}
             onChangeText={setIdentifier}
             keyboardType={isForgot || loginMethod === 'email' ? 'email-address' : 'phone-pad'}
@@ -325,7 +363,7 @@ export default function LoginScreen() {
               ref={passwordRef}
               style={styles.passwordInput}
               placeholder="Password"
-              placeholderTextColor="#888"
+              placeholderTextColor={T("#888", 'text')}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -351,7 +389,7 @@ export default function LoginScreen() {
               ref={resetCodeRef}
               style={[styles.input, { textAlign: 'center', letterSpacing: 6, fontSize: TYPE.xxl, fontWeight: TYPE.extrabold }]}
               placeholder="000000"
-              placeholderTextColor="#888"
+              placeholderTextColor={T("#888", 'text')}
               value={resetCode}
               onChangeText={setResetCode}
               keyboardType="number-pad"
@@ -369,7 +407,7 @@ export default function LoginScreen() {
                 ref={newPasswordRef}
                 style={styles.passwordInput}
                 placeholder="New password"
-                placeholderTextColor="#888"
+                placeholderTextColor={T("#888", 'text')}
                 value={newPassword}
                 onChangeText={setNewPassword}
                 secureTextEntry={!showPassword}
@@ -397,13 +435,13 @@ export default function LoginScreen() {
         disabled={isLoading}
       >
         <LinearGradient
-          colors={isJoin ? ['#00D4AA', '#00B895'] : [accent, accent + 'CC']}
+          colors={isJoin ? [T('#9AA3AD', 'background'), T('#3E6B8C', 'background')] : [accent, accent + 'CC']}
           style={styles.submitBtnGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
         >
           {isLoading ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={T("#fff", 'text')} />
           ) : (
             <Text style={styles.submitBtnText}>
               {isLogin ? 'Sign In' : isRegister ? 'Create Account' : isForgot ? 'Send Reset Code' : isReset ? 'Reset Password' : 'Join Circle'}
@@ -411,6 +449,11 @@ export default function LoginScreen() {
           )}
         </LinearGradient>
       </TouchableOpacity>
+
+      {/* B6: cold-server warm-up hint, appears when sign-in runs >3s */}
+      {isLoading && showWarming && (
+        <Text style={styles.warmingText}>Waking the server up… The first sign-in of the day can take a few extra seconds.</Text>
+      )}
 
       {/* Sign up / sign in crosslinks */}
       {isLogin && (
@@ -444,16 +487,16 @@ export default function LoginScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={getActivePalette()?.mode === 'ivory' ? 'dark-content' : 'light-content'} />
       <BloomBackground
-        accent={isJoin ? '#00D4AA' : accent}
-        secondary={isJoin ? '#4A90D9' : '#00D4AA'}
+        accent={isJoin ? T('#9AA3AD', 'text') : accent}
+        secondary={isJoin ? T('#5EA8E8', 'text') : T('#9AA3AD', 'text')}
         variant="login"
         style={styles.gradient}
         contentStyle={styles.gradient}
       >
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingBottom: 40 + insets.bottom }]}
+          contentContainerStyle={[styles.scroll, { paddingTop: Math.max(insets.top + 12, 24), paddingBottom: 40 + insets.bottom }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -461,7 +504,9 @@ export default function LoginScreen() {
           {/* Show small top logo only when a form is open */}
           {(isLogin || isRegister || isJoin || isForgot || isReset) && (
             <View style={styles.topLogo}>
-              <Text style={[styles.topLogoSymbol, { color: accent }]}>∞</Text>
+              <View style={[styles.topLogoMark, { borderColor: accent + '55' }]}>
+                <Text style={[styles.topLogoSymbol, { color: accent }]}>∞</Text>
+              </View>
               <Text style={styles.topLogoText}>LinkLoop</Text>
             </View>
           )}
@@ -475,7 +520,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1 },
   gradient: { flex: 1 },
   scroll: { flexGrow: 1 },
@@ -485,90 +530,203 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 70,
-    paddingBottom: 10,
-    gap: 10,
+    paddingTop: 24,
+    paddingBottom: 4,
+    gap: 9,
+  },
+  topLogoMark: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(94,168,232,0.10)',
+    borderWidth: 1,
   },
   topLogoSymbol: {
-    fontSize: 38,
+    fontSize: 29,
     fontWeight: TYPE.black,
-    color: '#4A90D9',
+    color: '#5EA8E8',
+    marginTop: -2,
   },
   topLogoText: {
-    fontSize: 34,
+    fontSize: 26,
     fontWeight: TYPE.extrabold,
     color: '#fff',
-    letterSpacing: -0.5,
+    letterSpacing: -0.7,
   },
 
   // ── Hero / landing ──
   heroSection: {
-    paddingHorizontal: 30,
-    paddingTop: 30,
+    flex: 1,
+    paddingHorizontal: 26,
+    paddingTop: 28,
     alignItems: 'center',
-    backgroundColor: '#0F1F40',
-    borderRadius: 28,
-    marginHorizontal: 10,
-    paddingBottom: 36,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,15,31,0.91)',
+    borderRadius: 32,
+    marginHorizontal: 14,
+    marginVertical: 10,
+    paddingBottom: 30,
+    borderWidth: 1,
+    borderColor: SURFACE.border,
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 16 },
+    elevation: 10,
+  },
+  eyebrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: 'rgba(190,214,235,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(190,214,235,0.15)',
+    marginBottom: 20,
+  },
+  eyebrowDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4CD964',
+    marginRight: 8,
+    shadowColor: '#4CD964',
+    shadowOpacity: 0.8,
+    shadowRadius: 5,
+  },
+  eyebrowText: {
+    color: '#C8D6F8',
+    fontSize: 10,
+    fontWeight: TYPE.bold,
+    letterSpacing: 1.4,
+  },
+  heroMark: {
+    width: 76,
+    height: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  heroMarkGlow: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(94,168,232,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(190,214,235,0.18)',
+  },
+  heroMarkSymbol: {
+    fontSize: 52,
+    fontWeight: TYPE.black,
+    marginTop: -5,
   },
   logoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  logoSymbol: { fontSize: 52, fontWeight: TYPE.black, color: '#4A90D9' },
-  logoText: { fontSize: 46, fontWeight: TYPE.extrabold, color: '#fff', letterSpacing: -1 },
-  tagline: {
-    fontSize: 17,
-    color: '#F0F0F0',
+  logoText: { fontSize: 38, fontWeight: TYPE.black, color: '#fff', letterSpacing: -1.4 },
+  heroTitle: {
+    fontSize: 24,
+    lineHeight: 31,
+    color: '#F7F9FF',
+    fontWeight: TYPE.bold,
     textAlign: 'center',
-    lineHeight: 26,
-    marginBottom: 48,
+    letterSpacing: -0.5,
+    marginBottom: 12,
   },
+  tagline: {
+    fontSize: 15,
+    color: 'rgba(233,239,255,0.67)',
+    textAlign: 'center',
+    lineHeight: 22,
+    maxWidth: 330,
+    marginBottom: 20,
+  },
+  trustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 30,
+  },
+  trustItem: { flexDirection: 'row', alignItems: 'center' },
+  trustDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: ACCENT.softSky, marginRight: 7 },
+  trustText: { color: 'rgba(225,233,255,0.66)', fontSize: TYPE.sm, fontWeight: TYPE.medium },
+  trustDivider: { width: 1, height: 12, backgroundColor: 'rgba(255,255,255,0.14)', marginHorizontal: 14 },
 
   btnSignIn: {
     width: '100%',
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 14,
   },
   btnSignInGradient: {
-    paddingVertical: 18,
+    minHeight: 56,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
   },
   btnSignInText: { color: '#fff', fontSize: 17, fontWeight: TYPE.bold },
 
   btnJoinCircle: {
     width: '100%',
-    backgroundColor: 'rgba(52,199,89,0.12)',
-    borderRadius: 14,
-    paddingVertical: 17,
+    minHeight: 54,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.045)',
+    borderRadius: 16,
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#00D4AA',
-    marginBottom: 32,
+    borderWidth: 1,
+    borderColor: 'rgba(190,214,235,0.30)',
+    marginBottom: 22,
   },
-  btnJoinCircleText: { color: '#00D4AA', fontSize: 17, fontWeight: TYPE.bold },
+  btnJoinCircleText: { color: '#E3EBF2', fontSize: 16, fontWeight: TYPE.semibold },
+
+  btnDemo: {
+    width: '100%',
+    marginTop: 16,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(190,214,235,0.40)',
+    backgroundColor: 'rgba(94,168,232,0.07)',
+  },
+  btnDemoText: { color: '#E3EBF2', fontSize: 15, fontWeight: TYPE.bold },
+  btnDemoSub: { color: 'rgba(225,233,255,0.55)', fontSize: TYPE.sm, marginTop: 3 },
+  warmingText: {
+    color: 'rgba(220,230,255,0.75)',
+    fontSize: TYPE.sm,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginTop: 12,
+    paddingHorizontal: 8,
+  },
 
   signUpLink: { paddingVertical: 8 },
   signUpLinkText: { color: 'rgba(255,255,255,0.70)', fontSize: TYPE.md, textAlign: 'center' },
-  signUpLinkBold: { color: '#4A90D9', fontWeight: TYPE.bold },
+  signUpLinkBold: { color: '#5EA8E8', fontWeight: TYPE.bold },
 
   // ── Form card ──
   formCard: {
     marginHorizontal: 20,
-    marginTop: 16,
-    backgroundColor: 'rgba(16,16,28,0.92)',
-    borderRadius: 20,
-    padding: 24,
+    marginTop: 18,
+    marginBottom: 12,
+    backgroundColor: 'rgba(10,15,31,0.94)',
+    borderRadius: 28,
+    padding: 22,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
   },
-  backBtn: { marginBottom: 20 },
-  backBtnText: { color: '#4A90D9', fontSize: 15, fontWeight: TYPE.semibold },
-  formTitle: { fontSize: TYPE.h3, fontWeight: TYPE.extrabold, color: '#fff', marginBottom: 6 },
+  backBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginBottom: 12, marginLeft: -4, paddingRight: 12 },
+  backArrow: { fontSize: 32, lineHeight: 34, marginRight: 3, marginTop: -2 },
+  backBtnText: { color: '#E3EBF2', fontSize: 15, fontWeight: TYPE.semibold },
+  formTitle: { fontSize: TYPE.h2, letterSpacing: -0.7, fontWeight: TYPE.extrabold, color: '#fff', marginBottom: 7 },
   formSubtitle: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', marginBottom: 28, lineHeight: 20 },
 
   methodToggle: {
@@ -581,16 +739,18 @@ const styles = StyleSheet.create({
   methodTab: {
     flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center',
   },
-  methodTabActive: { backgroundColor: '#4A90D9' },
+  methodTabActive: { backgroundColor: '#5EA8E8' },
   methodTabText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', fontWeight: TYPE.semibold },
   methodTabActiveText: { color: '#fff' },
 
   inputGroup: { marginBottom: 18 },
   inputLabel: { fontSize: 13, fontWeight: TYPE.semibold, color: 'rgba(255,255,255,0.55)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 12,
-    padding: 15,
+    minHeight: 54,
+    backgroundColor: 'rgba(255,255,255,0.055)',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     fontSize: TYPE.lg,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.14)',
@@ -601,38 +761,40 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: 8,
     fontWeight: TYPE.extrabold,
-    color: '#00D4AA',
-    borderColor: '#00D4AA',
+    color: '#9AA3AD',
+    borderColor: '#9AA3AD',
     borderWidth: 2,
   },
   passwordRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 12,
+    minHeight: 54,
+    backgroundColor: 'rgba(255,255,255,0.055)',
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.14)',
   },
-  passwordInput: { flex: 1, padding: 15, fontSize: TYPE.lg, color: '#fff' },
+  passwordInput: { flex: 1, paddingHorizontal: 16, paddingVertical: 14, fontSize: TYPE.lg, color: '#fff' },
   eyeBtn: { paddingHorizontal: 16, paddingVertical: 12 },
   eyeBtnText: { color: 'rgba(255,255,255,0.40)', fontSize: 13, fontWeight: TYPE.semibold },
   hint: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.40)', marginTop: 6 },
 
   submitBtn: {
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     marginTop: 6,
     marginBottom: 4,
   },
   submitBtnGreen: {},
   submitBtnGradient: {
-    padding: 18,
+    minHeight: 56,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: 16,
   },
   submitBtnText: { color: '#fff', fontSize: 17, fontWeight: TYPE.bold },
 
   crossLink: { paddingTop: 20, alignItems: 'center' },
   crossLinkText: { color: 'rgba(255,255,255,0.40)', fontSize: TYPE.md },
-  crossLinkBold: { color: '#4A90D9', fontWeight: TYPE.bold },
-});
+  crossLinkBold: { color: '#5EA8E8', fontWeight: TYPE.bold },
+}));

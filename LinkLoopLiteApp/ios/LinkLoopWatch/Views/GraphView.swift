@@ -3,11 +3,31 @@ import SwiftUI
 struct GraphView: View {
     @EnvironmentObject var glucoseManager: GlucoseManager
 
+    private let ranges = [3, 6, 12]
+
     var body: some View {
         VStack(spacing: 4) {
-            Text("3-Hour Trend")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.gray)
+            // Range picker
+            HStack(spacing: 4) {
+                ForEach(ranges, id: \.self) { hours in
+                    Button {
+                        Task { await glucoseManager.fetchHistory(hours: hours) }
+                    } label: {
+                        Text("\(hours)h")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 3)
+                            .background(
+                                glucoseManager.graphHours == hours
+                                    ? Color.blue.opacity(0.35) : Color.gray.opacity(0.15)
+                            )
+                            .foregroundColor(glucoseManager.graphHours == hours ? .white : .gray)
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 8)
 
             if glucoseManager.recentReadings.count >= 2 {
                 GlucoseSparkline(
@@ -15,20 +35,20 @@ struct GraphView: View {
                     lowThreshold: glucoseManager.lowThreshold,
                     highThreshold: glucoseManager.highThreshold
                 )
-                .frame(height: 100)
+                .frame(height: 90)
                 .padding(.horizontal, 4)
 
                 // Stats row
                 if let stats = glucoseManager.stats {
                     HStack {
                         if let min = stats.min {
-                            StatPill(label: "Lo", value: "\(min)", color: min < glucoseManager.lowThreshold ? .red : .gray)
+                            StatPill(label: "Lo", value: GlucoseUnit.format(min), color: min < glucoseManager.lowThreshold ? .red : .gray)
                         }
                         if let avg = stats.average {
-                            StatPill(label: "Avg", value: "\(Int(avg))", color: .blue)
+                            StatPill(label: "Avg", value: GlucoseUnit.format(avg), color: .blue)
                         }
                         if let max = stats.max {
-                            StatPill(label: "Hi", value: "\(max)", color: max > glucoseManager.highThreshold ? .orange : .gray)
+                            StatPill(label: "Hi", value: GlucoseUnit.format(max), color: max > glucoseManager.highThreshold ? .orange : .gray)
                         }
                     }
                 }
@@ -41,24 +61,19 @@ struct GraphView: View {
                         .font(.system(size: 12))
                         .foregroundColor(.gray)
                 }
-                .frame(height: 100)
+                .frame(height: 90)
             }
 
-            // Time in range
-            if let tir = glucoseManager.stats?.timeInRange {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                    Text("\(Int(tir))% in range")
-                        .font(.system(size: 11))
-                        .foregroundColor(.green)
-                }
+            // 24-hour average
+            if let avg = glucoseManager.stats?.average {
+                Text("Avg \(GlucoseUnit.format(avg)) · 24 h")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
             }
         }
         .padding(.vertical, 4)
         .onAppear {
-            Task { await glucoseManager.fetchReadings(hours: 3) }
+            Task { await glucoseManager.fetchHistory() }
         }
     }
 }

@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
+import { HeartShieldIcon, OpenBookIcon } from '../components/ScreenIcons';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
@@ -13,11 +14,12 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { insightsAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const QUALITY_COLORS = {
-  great: { bg: '#1A2E1A', border: '#4CAF50', text: '#4CAF50', label: 'Great' },
-  good: { bg: '#1E2E1A', border: '#8BC34A', text: '#8BC34A', label: 'Good' },
-  mixed: { bg: '#2A1E2E', border: '#FF7B93', text: '#FF7B93', label: 'Mixed' },
-  tough: { bg: '#2E1A1A', border: '#FF6B6B', text: '#FF6B6B', label: 'Tough' },
+  great: { bg: T('#1A2E1A', 'text'), border: T('#9AA3AD', 'text'), text: T('#9AA3AD', 'text'), label: 'Great' },
+  good: { bg: T('#1E2E1A', 'text'), border: T('#8BC34A', 'text'), text: T('#8BC34A', 'text'), label: 'Good' },
+  mixed: { bg: T('#2A1E2E', 'text'), border: T('#CC2222', 'text'), text: T('#CC2222', 'text'), label: 'Mixed' },
+  tough: { bg: T('#2E1A1A', 'text'), border: T('#CC2222', 'text'), text: T('#CC2222', 'text'), label: 'Tough' },
 };
 
 export default function GlucoseStoryScreen() {
@@ -38,7 +40,7 @@ export default function GlucoseStoryScreen() {
       setStory(data.story || null);
       setBlocks(data.blocks || []);
     } catch (err) {
-      console.log('Glucose story load error:', err);
+      // story load failed — UI shows empty state
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -58,7 +60,8 @@ export default function GlucoseStoryScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[accent]} tintColor={accent} />}
     >
       <ScreenHeader
-        title="📖 Your Glucose Story"
+        title="Your Glucose Story"
+        icon={<OpenBookIcon size={26} tint={accent} />}
         subtitle="Today's glucose journey, told chapter by chapter"
       />
 
@@ -71,7 +74,7 @@ export default function GlucoseStoryScreen() {
         ) : !story || activeBlocks.length === 0 ? (
           <FadeIn delay={0}>
             <View style={styles.emptyState}>
-              <Text style={styles.emptyEmoji}>📖</Text>
+              <OpenBookIcon size={50} tint={accent} />
               <Text style={styles.emptyTitle}>Your Story Awaits</Text>
               <Text style={styles.emptyText}>
                 Log at least 3 glucose readings today and I'll write the story of your day — chapter by chapter.
@@ -97,12 +100,12 @@ export default function GlucoseStoryScreen() {
                     </View>
                     <View style={styles.overviewDivider} />
                     <View style={styles.overviewStat}>
-                      <Text style={[styles.overviewStatValue, { color: '#FF7B93' }]}>{story.avg}</Text>
+                      <Text style={[styles.overviewStatValue, { color: T('#CC2222', 'text') }]}>{story.avg}</Text>
                       <Text style={styles.overviewStatLabel}>Avg mg/dL</Text>
                     </View>
                     <View style={styles.overviewDivider} />
                     <View style={styles.overviewStat}>
-                      <Text style={[styles.overviewStatValue, { color: '#C8C8C8' }]}>{story.readingCount}</Text>
+                      <Text style={[styles.overviewStatValue, { color: T('#C8C8C8', 'text') }]}>{story.readingCount}</Text>
                       <Text style={styles.overviewStatLabel}>Readings</Text>
                     </View>
                   </View>
@@ -115,28 +118,7 @@ export default function GlucoseStoryScreen() {
               <Text style={styles.timelineTitle}>Your Day's Chapters</Text>
             </FadeIn>
 
-            {blocks.map((block, index) => {
-              if (!block.hasData) {
-                // Inactive block — show as dimmed
-                return (
-                  <FadeIn key={block.key} delay={stagger(index + 2, 80)}>
-                    <View style={styles.blockWrapper}>
-                      {/* Timeline connector */}
-                      {index > 0 && <View style={styles.timelineConnector} />}
-                      <View style={styles.timelineDot} />
-
-                      <View style={[styles.blockCard, styles.blockCardInactive]}>
-                        <View style={styles.blockHeader}>
-                          <Text style={styles.blockEmoji}>{block.emoji}</Text>
-                          <Text style={styles.blockLabel}>{block.label}</Text>
-                        </View>
-                        <Text style={styles.blockInactiveText}>No readings yet</Text>
-                      </View>
-                    </View>
-                  </FadeIn>
-                );
-              }
-
+            {activeBlocks.map((block, index) => {
               const quality = QUALITY_COLORS[block.quality] || QUALITY_COLORS.mixed;
 
               return (
@@ -146,7 +128,7 @@ export default function GlucoseStoryScreen() {
                     {index > 0 && <View style={[styles.timelineConnector, { backgroundColor: quality.border + '40' }]} />}
                     <View style={[styles.timelineDot, { backgroundColor: quality.border }]} />
 
-                    <View style={[styles.blockCard, { backgroundColor: quality.bg, borderLeftColor: quality.border }]}>
+                    <GlassCard accent={quality.border}>
                       {/* Block header */}
                       <View style={styles.blockHeader}>
                         <Text style={styles.blockEmoji}>{block.emoji}</Text>
@@ -170,7 +152,7 @@ export default function GlucoseStoryScreen() {
                           <Text style={styles.blockStatLabel}>TIR</Text>
                         </View>
                         <View style={styles.blockStatItem}>
-                          <Text style={[styles.blockStatValue, { color: '#FF7B93' }]}>{block.stats.avg}</Text>
+                          <Text style={[styles.blockStatValue, { color: T('#CC2222', 'text') }]}>{block.stats.avg}</Text>
                           <Text style={styles.blockStatLabel}>Avg</Text>
                         </View>
                         <View style={styles.blockStatItem}>
@@ -203,17 +185,17 @@ export default function GlucoseStoryScreen() {
                           backgroundColor: quality.border,
                         }]} />
                       </View>
-                    </View>
+                    </GlassCard>
                   </View>
                 </FadeIn>
               );
             })}
 
             {/* Disclaimer */}
-            <FadeIn delay={stagger(blocks.length + 2, 80)}>
+            <FadeIn delay={stagger(activeBlocks.length + 2, 80)}>
               <GlassCard>
                 <View style={styles.disclaimerRow}>
-                  <Text style={styles.disclaimerIcon}>💚</Text>
+                  <View style={styles.disclaimerIcon}><HeartShieldIcon size={20} tint={T("#9AA3AD", 'text')} /></View>
                   <Text style={styles.disclaimerText}>
                     Your glucose story is based on the data you logged. It's a wellness narrative — not medical advice.
                   </Text>
@@ -227,7 +209,7 @@ export default function GlucoseStoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, paddingBottom: 40 },
 
@@ -250,15 +232,15 @@ const styles = StyleSheet.create({
   overviewDivider: { width: 1, height: 30, backgroundColor: 'rgba(255,255,255,0.1)' },
 
   // Timeline
-  timelineTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginTop: 24, marginBottom: 16 },
+  timelineTitle: { fontSize: TYPE.xs, fontWeight: TYPE.bold, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: 2.5, marginTop: 24, marginBottom: 16 },
 
   blockWrapper: { position: 'relative', marginLeft: 20, paddingLeft: 24, marginBottom: 16 },
   timelineConnector: { position: 'absolute', left: 6, top: -16, width: 2, height: 16, backgroundColor: 'rgba(255,255,255,0.1)' },
-  timelineDot: { position: 'absolute', left: 0, top: 16, width: 14, height: 14, borderRadius: 7, backgroundColor: '#4A4A66', borderWidth: 2, borderColor: '#141422' },
+  timelineDot: { position: 'absolute', left: 0, top: 16, width: 14, height: 14, borderRadius: 7, backgroundColor: '#454C54', borderWidth: 2, borderColor: '#141422' },
 
   // Block card
-  blockCard: { borderRadius: 14, padding: 16, borderLeftWidth: 4, borderLeftColor: '#4A4A66' },
-  blockCardInactive: { backgroundColor: 'rgba(10,18,40,0.60)', borderLeftColor: '#333' },
+  blockCard: { borderRadius: 20, padding: 16, borderLeftWidth: 4, borderLeftColor: '#454C54' },
+  blockCardInactive: { backgroundColor: '#1A1D20', borderLeftColor: '#333' },
   blockHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
   blockEmoji: { fontSize: TYPE.h3, marginRight: 8 },
   blockLabel: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', flex: 1 },
@@ -277,15 +259,15 @@ const styles = StyleSheet.create({
 
   // Mood
   moodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
-  moodChip: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
+  moodChip: { backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
   moodChipText: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.40)' },
 
   // TIR bar
-  blockBarBg: { height: 4, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 2 },
+  blockBarBg: { height: 4, backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 2 },
   blockBarFill: { height: 4, borderRadius: 2 },
 
   // Disclaimer
   disclaimerRow: { flexDirection: 'row', alignItems: 'flex-start' },
   disclaimerIcon: { fontSize: TYPE.xxl, marginRight: 10, marginTop: 2 },
   disclaimerText: { flex: 1, fontSize: TYPE.sm, color: 'rgba(255,255,255,0.45)', lineHeight: 18 },
-});
+}));

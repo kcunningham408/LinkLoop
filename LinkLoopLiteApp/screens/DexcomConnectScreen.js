@@ -13,34 +13,46 @@ import {
     View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import GlassCard from '../components/GlassCard';
+import ScreenHeader from '../components/ScreenHeader';
+import { BloodDropIcon, GlobeIcon, LockIcon } from '../components/ScreenIcons';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { dexcomAPI } from '../services/api';
 
-export default function DexcomConnectScreen({ navigation }) {
+import { T, themed } from '../config/themeMap';
+export default function DexcomConnectScreen({ navigation, route }) {
+  // B1: when reached from the onboarding funnel, a successful connect (or
+  // Cancel) returns to the setup step via goBack — the only behavioral
+  // difference is the setup framing in the header/cancel copy below.
+  const fromOnboarding = route?.params?.fromOnboarding === true;
   const { user } = useAuth();
+  const { getAccent } = useTheme();
   const isMember = user?.role === 'member';
-
-  // Members should not access Dexcom connection
-  if (isMember) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 }}>
-        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600', textAlign: 'center' }}>Only warriors can connect a Dexcom account.</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 20, paddingVertical: 10, paddingHorizontal: 24, backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 12 }}>
-          <Text style={{ color: '#fff', fontWeight: '600' }}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
+  const accent = getAccent(isMember);
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [region, setRegion] = useState('us');
   const [connecting, setConnecting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Members should not access Dexcom connection
+  if (isMember) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 }}>
+        <GlassCard accent={accent}>
+          <Text style={{ color: T('#fff', 'text'), fontSize: 18, fontWeight: '600', textAlign: 'center' }}>Only warriors can connect a Dexcom account.</Text>
+          <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go Back" style={{ marginTop: 20, paddingVertical: 10, paddingHorizontal: 24, backgroundColor: T('rgba(255,255,255,0.15)', 'background'), borderRadius: 12, alignSelf: 'center' }}>
+            <Text style={{ color: T('#fff', 'text'), fontWeight: '600' }}>Go Back</Text>
+          </TouchableOpacity>
+        </GlassCard>
+      </View>
+    );
+  }
 
   const handleConnect = async () => {
     if (!username.trim()) {
@@ -90,20 +102,16 @@ export default function DexcomConnectScreen({ navigation }) {
       <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom }]} keyboardShouldPersistTaps="handled">
         {/* Header */}
         <FadeIn delay={stagger(0, 100)} slideY={0}>
-        <LinearGradient
-          colors={['#00D4AA', '#0099CC']}
-          style={styles.header}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        >
-          <Text style={styles.headerIcon}>🩸</Text>
-          <Text style={styles.headerTitle}>Connect Dexcom CGM</Text>
-          <Text style={styles.headerSub}>Real-time glucose · Same feed as the Follow app</Text>
-        </LinearGradient>
+        <ScreenHeader
+          title="Connect Dexcom CGM"
+          icon={<BloodDropIcon size={26} tint={T("#FF4D6A", 'text')} />}
+          subtitle={fromOnboarding ? 'Step 2 of setup · Same feed as the Follow app' : 'Real-time glucose · Same feed as the Follow app'}
+        />
         </FadeIn>
 
         <FadeIn delay={stagger(1, 100)}>
-        <View style={styles.formCard}>
+        <View style={{ paddingHorizontal: 16 }}>
+        <GlassCard accent={T("#9AA3AD", 'text')}>
           {/* How it works */}
           <View style={styles.infoBox}>
             <Text style={styles.infoTitle}>How it works</Text>
@@ -120,8 +128,9 @@ export default function DexcomConnectScreen({ navigation }) {
             style={styles.input}
             value={username}
             onChangeText={setUsername}
+            accessibilityLabel="Dexcom Username or Email"
             placeholder="e.g. john.doe or john@email.com"
-            placeholderTextColor="#888"
+            placeholderTextColor={T("#888", 'text')}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -135,8 +144,9 @@ export default function DexcomConnectScreen({ navigation }) {
               style={[styles.input, styles.passwordInput]}
               value={password}
               onChangeText={setPassword}
+              accessibilityLabel="Dexcom Password"
               placeholder="Your Dexcom password"
-              placeholderTextColor="#888"
+              placeholderTextColor={T("#888", 'text')}
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoCorrect={false}
@@ -145,6 +155,9 @@ export default function DexcomConnectScreen({ navigation }) {
             <TouchableOpacity
               style={styles.eyeButton}
               onPress={() => setShowPassword(v => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              accessibilityState={{ expanded: showPassword }}
             >
               <Text style={styles.eyeIcon}>{showPassword ? '🙈' : '👁'}</Text>
             </TouchableOpacity>
@@ -156,6 +169,9 @@ export default function DexcomConnectScreen({ navigation }) {
             <TouchableOpacity
               style={[styles.regionBtn, region === 'us' && styles.regionBtnActive]}
               onPress={() => setRegion('us')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: region === 'us' }}
+              accessibilityLabel="Account region USA"
             >
               <Text style={styles.regionFlag}>🇺🇸</Text>
               <Text style={[styles.regionBtnText, region === 'us' && styles.regionBtnTextActive]}>USA</Text>
@@ -163,8 +179,11 @@ export default function DexcomConnectScreen({ navigation }) {
             <TouchableOpacity
               style={[styles.regionBtn, region === 'ous' && styles.regionBtnActive]}
               onPress={() => setRegion('ous')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: region === 'ous' }}
+              accessibilityLabel="Account region Outside USA"
             >
-              <Text style={styles.regionFlag}>🌍</Text>
+              <View style={styles.regionFlag}><GlobeIcon size={20} tint={T("#5EA8E8", 'text')} /></View>
               <Text style={[styles.regionBtnText, region === 'ous' && styles.regionBtnTextActive]}>Outside USA</Text>
             </TouchableOpacity>
           </View>
@@ -174,37 +193,52 @@ export default function DexcomConnectScreen({ navigation }) {
             style={[styles.connectButton, connecting && styles.connectButtonDisabled]}
             onPress={handleConnect}
             disabled={connecting}
+            accessibilityRole="button"
+            accessibilityLabel={connecting ? 'Connecting to Dexcom' : 'Connect Dexcom'}
+            accessibilityState={{ disabled: connecting, busy: connecting }}
           >
-            {connecting ? (
-              <View style={styles.connectButtonInner}>
-                <ActivityIndicator color="#fff" size="small" />
-                <Text style={styles.connectButtonText}>Connecting…</Text>
-              </View>
-            ) : (
-              <Text style={styles.connectButtonText}>Connect Dexcom →</Text>
-            )}
+            <LinearGradient
+              colors={[T('#9AA3AD', 'background'), T('#0099CC', 'background')]}
+              style={styles.connectButtonGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+            >
+              {connecting ? (
+                <View style={styles.connectButtonInner}>
+                  <ActivityIndicator color={T("#fff", 'text')} size="small" />
+                  <Text style={styles.connectButtonText}>Connecting…</Text>
+                </View>
+              ) : (
+                <Text style={styles.connectButtonText}>Connect Dexcom →</Text>
+              )}
+            </LinearGradient>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.cancelLink} onPress={() => navigation.goBack()}>
-            <Text style={styles.cancelLinkText}>Cancel</Text>
+          <TouchableOpacity style={styles.cancelLink} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Cancel">
+            <Text style={styles.cancelLinkText}>{fromOnboarding ? 'Back to setup' : 'Cancel'}</Text>
           </TouchableOpacity>
+        </GlassCard>
         </View>
         </FadeIn>
 
         {/* Security note */}
-        <View style={styles.securityNote}>
-          <Text style={styles.securityIcon}>🔒</Text>
-          <Text style={styles.securityText}>
-            Your Dexcom credentials are encrypted before storage and never shared. 
-            LinkLoop only reads glucose data — it cannot modify your Dexcom account.
-          </Text>
+        <View style={{ paddingHorizontal: 16 }}>
+        <GlassCard>
+          <View style={styles.securityNote}>
+            <View style={styles.securityIcon}><LockIcon size={22} tint={T("#9AA3AD", 'text')} /></View>
+            <Text style={styles.securityText}>
+              Your Dexcom credentials are encrypted before storage and never shared. 
+              LinkLoop only reads glucose data — it cannot modify your Dexcom account.
+            </Text>
+          </View>
+        </GlassCard>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: 'transparent',
@@ -212,48 +246,18 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
   },
-  header: {
-    paddingTop: 60,
-    paddingBottom: 40,
-    paddingHorizontal: 30,
-    alignItems: 'center',
-  },
-  headerIcon: {
-    fontSize: 52,
-    marginBottom: 12,
-  },
-  headerTitle: {
-    fontSize: 26,
-    fontWeight: TYPE.bold,
-    color: '#fff',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  headerSub: {
-    fontSize: 15,
-    color: 'rgba(255,255,255,0.85)',
-    textAlign: 'center',
-  },
-  formCard: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    margin: 16,
-    borderRadius: 16,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
   infoBox: {
-    backgroundColor: 'rgba(0, 212, 170, 0.1)',
+    backgroundColor: 'rgba(94, 168, 232, 0.1)',
     borderRadius: 10,
     padding: 14,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: 'rgba(0, 212, 170, 0.3)',
+    borderColor: 'rgba(94, 168, 232, 0.3)',
   },
   infoTitle: {
     fontSize: 13,
     fontWeight: TYPE.bold,
-    color: '#00D4AA',
+    color: '#9AA3AD',
     marginBottom: 6,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
@@ -271,13 +275,13 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderRadius: 10,
     padding: 14,
     fontSize: TYPE.lg,
     color: '#fff',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   passwordRow: {
     position: 'relative',
@@ -307,13 +311,13 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   regionBtnActive: {
-    backgroundColor: 'rgba(0, 212, 170, 0.15)',
-    borderColor: '#00D4AA',
+    backgroundColor: 'rgba(94, 168, 232, 0.15)',
+    borderColor: '#9AA3AD',
   },
   regionFlag: {
     fontSize: TYPE.xl,
@@ -324,17 +328,20 @@ const styles = StyleSheet.create({
     fontWeight: TYPE.semibold,
   },
   regionBtnTextActive: {
-    color: '#00D4AA',
+    color: '#9AA3AD',
   },
   connectButton: {
-    backgroundColor: '#00D4AA',
     borderRadius: 12,
-    paddingVertical: 16,
-    alignItems: 'center',
+    overflow: 'hidden',
     marginTop: 28,
   },
   connectButtonDisabled: {
     opacity: 0.6,
+  },
+  connectButtonGradient: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    borderRadius: 12,
   },
   connectButtonInner: {
     flexDirection: 'row',
@@ -358,8 +365,6 @@ const styles = StyleSheet.create({
   securityNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingHorizontal: 20,
-    paddingBottom: 30,
     gap: 10,
   },
   securityIcon: {
@@ -372,4 +377,4 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.40)',
     lineHeight: 18,
   },
-});
+}));

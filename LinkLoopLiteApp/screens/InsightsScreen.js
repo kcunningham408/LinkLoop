@@ -4,26 +4,30 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useNavigation } from '@react-navigation/native';
 import GlassCard from '../components/GlassCard';
+import { AveragesPanel } from '../components/today/TodayParts';
+import { useDesign } from '../context/ThemeContext';
 import ScreenHeader from '../components/ScreenHeader';
+import { SparkleStarsIcon } from '../components/ScreenIcons';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { insightsAPI } from '../services/api';
+import { glucoseUnitFor } from '../config/units';
+import { glucoseAPI, insightsAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const TIME_RANGES = [
   { label: '24h', hours: 24 },
-  { label: '3 Days', hours: 72 },
   { label: '7 Days', hours: 168 },
 ];
 
 const TYPE_COLORS = {
-  success: { bg: '#1E3422', border: '#4CAF50', badge: '#4CAF50' },
-  warning: { bg: '#2E1E34', border: '#FF7B93', badge: '#FF7B93' },
-  alert:   { bg: '#341E1E', border: '#D32F2F', badge: '#D32F2F' },
-  info:    { bg: '#1E1E32', border: '#B0B0B0', badge: '#B0B0B0' },
-  streak:  { bg: '#2E1E34', border: '#FF7B93', badge: '#FF7B93' },
+  success: { bg: T('#1E3422', 'text'), border: T('#9AA3AD', 'text'), badge: T('#9AA3AD', 'text') },
+  warning: { bg: T('#2E1E34', 'text'), border: T('#CC2222', 'text'), badge: T('#CC2222', 'text') },
+  alert:   { bg: T('#341E1E', 'text'), border: T('#CC2222', 'text'), badge: T('#CC2222', 'text') },
+  info:    { bg: T('#1A1D20', 'text'), border: T('#B0B0B0', 'text'), badge: T('#B0B0B0', 'text') },
+  streak:  { bg: T('#2E1E34', 'text'), border: T('#CC2222', 'text'), badge: T('#CC2222', 'text') },
 };
 
 const TYPE_LABELS = {
@@ -34,14 +38,47 @@ const TYPE_LABELS = {
   streak: '🔥 Streak',
 };
 
-const CATEGORY_ICONS = {
-  trend: '📈', pattern: '🔄', streak: '🔥', spike: '⚡',
-  timing: '🕐', comparison: '📊', stability: '❤️', milestone: '🏆', general: '🤖',
-};
+
+function loopScoreColor(label) {
+  if (label === 'Excellent' || label === 'Strong') return T('#9AA3AD', 'text');
+  if (label === 'Steady') return T('#FFD166', 'text');
+  return T('#FF8FA3', 'text');
+}
+
+function loopScoreA11y(data) {
+  const b = data.breakdown || {};
+  return `Loop Score ${data.score} out of 100, ${data.label || ''}. Time in range ${b.timeInRange?.value ?? 'unknown'} percent, steadiness CV ${b.steadiness?.value ?? 'unknown'} percent, ${b.lowsAvoided?.value ?? 'unknown'} low readings, ${b.logging?.value ?? 'unknown'} readings logged in the last 24 hours.`;
+}
+
+// Loop Score breakdown values arrive from the server unrounded (CV is
+// naturally decimal); every pill renders an integer or an honest dash.
+function fmtScorePct(v) {
+  return v == null || !Number.isFinite(Number(v)) ? '—' : `${Math.round(Number(v))}%`;
+}
+function fmtScoreNum(v) {
+  return v == null || !Number.isFinite(Number(v)) ? '—' : `${Math.round(Number(v))}`;
+}
+
+// Deterministic one-paragraph pattern from the weekly report — best and
+// toughest days plus the TIR move vs last week. No AI text: this card
+// must render instantly and offline of the AI budget.
+function weeklyPatternText(report) {
+  if (!report?.bestDay || !report?.toughestDay) return null;
+  const { bestDay, toughestDay, trends } = report;
+  if (bestDay.dayName === toughestDay.dayName) {
+    return `${bestDay.dayName} is the only day with readings this week, at ${Math.round(bestDay.tir)}% in range. More days of data will sharpen this pattern.`;
+  }
+  let text = `${bestDay.dayName} was the strongest day at ${Math.round(bestDay.tir)}% in range; ${toughestDay.dayName} was the toughest at ${Math.round(toughestDay.tir)}%.`;
+  if (trends && typeof trends.tirChange === 'number' && trends.tirChange !== 0) {
+    text += ` Time in range is ${trends.tirChange > 0 ? 'up' : 'down'} ${Math.abs(Math.round(trends.tirChange))} points from last week.`;
+  }
+  return text;
+}
 
 export default function InsightsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { p: designP } = useDesign();
   const { getAccent } = useTheme();
   const isMember = user?.role === 'member';
   const accent = getAccent(isMember);
@@ -49,114 +86,83 @@ export default function InsightsScreen() {
 
   const [insights, setInsights] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedRange, setSelectedRange] = useState(72);
+  const [selectedRange, setSelectedRange] = useState(24);
   const [expandedId, setExpandedId] = useState(null);
-  const [aiSummary, setAiSummary] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiTrends, setAiTrends] = useState([]);
-  const [trendsLoading, setTrendsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('insights'); // 'insights' | 'trends'
-  const [motivation, setMotivation] = useState(null);
-  const [motivationLoading, setMotivationLoading] = useState(true);
+  const [tirStats, setTirStats] = useState(null);
+  const [loopScore, setLoopScore] = useState(null);
+  const [weeklyReport, setWeeklyReport] = useState(null);
+  const [tirReadings, setTirReadings] = useState([]);
+
+  const lowThreshold = user?.settings?.lowThreshold ?? 70;
+  const highThreshold = user?.settings?.highThreshold ?? 180;
+  const glucoseUnit = glucoseUnitFor(user);
 
   const loadInsights = useCallback(async () => {
     try {
       const data = await insightsAPI.getInsights(selectedRange);
       setInsights(data.insights || []);
       setSummary(data.summary || null);
+      setLoadError(null);
     } catch (err) {
-      console.log('Insights load error:', err);
+      setLoadError(err.message || 'Could not load insights');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [selectedRange]);
 
-  const loadAISummary = useCallback(async () => {
-    setAiLoading(true);
+  const loadLoopScore = useCallback(async () => {
     try {
-      const data = await insightsAPI.getAISummary(selectedRange);
-      setAiSummary(data.aiSummary || null);
+      const data = await insightsAPI.getLoopScore();
+      setLoopScore(data?.score != null ? data : null);
     } catch (err) {
-      console.log('AI summary load error:', err);
-      setAiSummary(null);
-    } finally {
-      setAiLoading(false);
-    }
-  }, [selectedRange]);
-
-  const loadAITrends = useCallback(async () => {
-    setTrendsLoading(true);
-    try {
-      const data = await insightsAPI.getAITrends(selectedRange);
-      setAiTrends(data.trends || []);
-    } catch (err) {
-      console.log('AI trends load error:', err);
-      setAiTrends([]);
-    } finally {
-      setTrendsLoading(false);
-    }
-  }, [selectedRange]);
-
-  const loadMotivation = useCallback(async () => {
-    setMotivationLoading(true);
-    try {
-      const data = await insightsAPI.getDailyMotivation();
-      setMotivation(data.motivation || null);
-    } catch (err) {
-      console.log('Motivation load error:', err);
-      setMotivation(null);
-    } finally {
-      setMotivationLoading(false);
+      setLoopScore(null);
     }
   }, []);
 
-  // Load motivation on mount (once per screen open)
+  const loadWeeklyPattern = useCallback(async () => {
+    try {
+      const data = await insightsAPI.getWeeklyReport();
+      setWeeklyReport(data?.report || null);
+    } catch (err) {
+      setWeeklyReport(null);
+    }
+  }, []);
+
+  const loadTIR = useCallback(async () => {
+    try {
+      const [statsData, readingsData] = await Promise.allSettled([
+        glucoseAPI.getStats(24),
+        glucoseAPI.getReadings(24),
+      ]);
+      if (statsData.status === 'fulfilled') setTirStats(statsData.value);
+      if (readingsData.status === 'fulfilled') setTirReadings(readingsData.value || []);
+    } catch (err) {
+      // Time in Range card simply stays hidden if glucose data is unavailable
+    }
+  }, []);
+
   useEffect(() => {
-    loadMotivation();
+    loadTIR();
+    loadLoopScore();
+    loadWeeklyPattern();
   }, []);
 
   useEffect(() => {
     setLoading(true);
-    setAiSummary(null);
-    setAiTrends([]);
     loadInsights();
   }, [loadInsights]);
-
-  // Auto-load AI summary once insights are loaded (on the insights tab)
-  useEffect(() => {
-    if (activeTab === 'insights' && !aiSummary && !aiLoading && !loading && insights.length > 0) {
-      loadAISummary();
-    }
-  }, [activeTab, loading, insights]);
-
-  // Auto-load AI trends when switching to trends tab
-  useEffect(() => {
-    if (activeTab === 'trends' && aiTrends.length === 0 && !trendsLoading && !loading) {
-      loadAITrends();
-    }
-  }, [activeTab, loading]);
 
   const onRefresh = () => {
     haptic.light();
     setRefreshing(true);
-    setAiSummary(null);
-    setAiTrends([]);
-    setMotivation(null);
-    loadMotivation();
     loadInsights();
-  };
-
-  const refreshAISummary = () => {
-    setAiSummary(null);
-    loadAISummary();
-  };
-
-  const refreshAITrends = () => {
-    setAiTrends([]);
-    loadAITrends();
+    loadTIR();
+    loadLoopScore();
+    loadWeeklyPattern();
   };
 
   const alertCount = insights.filter(i => i.type === 'alert').length;
@@ -170,61 +176,19 @@ export default function InsightsScreen() {
     >
       {/* Header */}
       <ScreenHeader
-        title="✨ AI Insights"
-        subtitle="Pattern analysis & trends powered by AI"
+        title="Insights"
+        icon={<SparkleStarsIcon size={26} tint={accent} />}
+        subtitle="Patterns in your readings"
       />
 
       <View style={[styles.content, { paddingBottom: 90 + insets.bottom }]}>
-        {/* Daily Motivation Card */}
-        <FadeIn delay={0}>
-        <View style={styles.motivationCard}>
-          <View style={[styles.motivationAccent, { backgroundColor: accent }]} />
-          <View style={styles.motivationInner}>
-            {motivationLoading ? (
-              <View style={styles.motivationLoading}>
-                <ActivityIndicator size="small" color={accent} />
-                <Text style={[styles.motivationLoadingText, { color: accent }]}>Loading your daily boost...</Text>
-              </View>
-            ) : (
-              <>
-                <Text style={[styles.motivationLabel, { color: accent }]}>✨ Daily Motivation</Text>
-                <Text style={styles.motivationText}>
-                  {motivation || "T1D picked the wrong one. You show up every day. \uD83D\uDCAA"}
-                </Text>
-              </>
-            )}
-          </View>
-        </View>
-        </FadeIn>
-
-        {/* Quick nav to new features */}
-        <FadeIn delay={40}>
-        <View style={styles.featureRow}>
-          <TouchableOpacity style={[styles.featureBtn, { borderColor: accent + '30' }]} onPress={() => { haptic.light(); navigation.navigate('AskLoop'); }}>
-            <Text style={styles.featureBtnEmoji}>🤖</Text>
-            <Text style={[styles.featureBtnLabel, { color: accent }]}>Ask Loop</Text>
-            <Text style={styles.featureBtnSub}>Chat with AI</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.featureBtn, { borderColor: accent + '30' }]} onPress={() => { haptic.light(); navigation.navigate('GlucoseStory'); }}>
-            <Text style={styles.featureBtnEmoji}>📖</Text>
-            <Text style={[styles.featureBtnLabel, { color: accent }]}>Your Story</Text>
-            <Text style={styles.featureBtnSub}>Daily narrative</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.featureBtn, { borderColor: accent + '30' }]} onPress={() => { haptic.light(); navigation.navigate('WeeklyReport'); }}>
-            <Text style={styles.featureBtnEmoji}>📊</Text>
-            <Text style={[styles.featureBtnLabel, { color: accent }]}>Report</Text>
-            <Text style={styles.featureBtnSub}>Weekly recap</Text>
-          </TouchableOpacity>
-        </View>
-        </FadeIn>
-
         {/* Time Range Selector */}
         <FadeIn delay={80}>
         <View style={styles.rangeRow}>
           {TIME_RANGES.map(range => (
             <TouchableOpacity
               key={range.hours}
-              style={[styles.rangeTab, selectedRange === range.hours && [styles.rangeTabActive, { backgroundColor: accent }]]}
+              style={[styles.rangeTab, selectedRange === range.hours && styles.rangeTabActive]}
               onPress={() => { haptic.selection(); setSelectedRange(range.hours); }}
             >
               <Text style={[styles.rangeTabText, selectedRange === range.hours && styles.rangeTabTextActive]}>
@@ -235,73 +199,97 @@ export default function InsightsScreen() {
         </View>
         </FadeIn>
 
-        <FadeIn delay={stagger(2, 100)}>
-        {/* Tab Switcher */}
-        <View style={styles.tabRow}>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'insights' && [styles.tabActive, { backgroundColor: accent }]]}
-            onPress={() => { haptic.selection(); setActiveTab('insights'); }}
-          >
-            <Text style={[styles.tabText, activeTab === 'insights' && styles.tabTextActive]}>📋 Insights</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tab, activeTab === 'trends' && [styles.tabActive, { backgroundColor: accent }]]}
-            onPress={() => { haptic.selection(); setActiveTab('trends'); }}
-          >
-            <Text style={[styles.tabText, activeTab === 'trends' && styles.tabTextActive]}>📈 AI Trends</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Averages */}
+        {tirStats && tirStats.count > 0 && (
+          <FadeIn delay={90}>
+            <AveragesPanel p={designP} readings={tirReadings} low={lowThreshold} high={highThreshold} unit={glucoseUnit} />
+          </FadeIn>
+        )}
 
-        {/* ======== INSIGHTS TAB ======== */}
-        {activeTab === 'insights' && (
+        {/* Loop Score (resurfaced from Home, Reinvention Cycle 1) */}
+        {loopScore && (
+          <FadeIn delay={95}>
+            <GlassCard accent={accent} style={styles.loopScoreCard}>
+              <View
+                style={styles.loopScoreRow}
+                accessible
+                accessibilityRole="summary"
+                accessibilityLabel={loopScoreA11y(loopScore)}
+              >
+                <View style={styles.loopScoreLeft}>
+                  <Text style={[styles.loopScoreValue, { color: loopScoreColor(loopScore.label) }]}>
+                    {Math.round(loopScore.score)}
+                  </Text>
+                  <Text style={styles.loopScoreMax}>/100</Text>
+                </View>
+                <View style={styles.loopScoreRight}>
+                  <Text style={styles.loopScoreTitle}>LOOP SCORE · {(loopScore.label || '').toUpperCase()}</Text>
+                  <Text style={styles.loopScoreWindow}>Last 24 hours</Text>
+                  <View style={styles.loopScoreBreakdown}>
+                    <View style={styles.loopScorePill}>
+                      <Text style={styles.loopScorePillLabel}>TIR</Text>
+                      <Text style={styles.loopScorePillValue}>{fmtScorePct(loopScore.breakdown?.timeInRange?.value ?? tirStats?.timeInRange)}</Text>
+                    </View>
+                    <View style={styles.loopScorePill}>
+                      <Text style={styles.loopScorePillLabel}>STEADY · CV</Text>
+                      <Text style={styles.loopScorePillValue}>{fmtScorePct(loopScore.breakdown?.steadiness?.value)}</Text>
+                    </View>
+                    <View style={styles.loopScorePill}>
+                      <Text style={styles.loopScorePillLabel}>LOWS</Text>
+                      <Text style={styles.loopScorePillValue}>{fmtScoreNum(loopScore.breakdown?.lowsAvoided?.value)}</Text>
+                    </View>
+                    <View style={styles.loopScorePill}>
+                      <Text style={styles.loopScorePillLabel}>READINGS</Text>
+                      <Text style={styles.loopScorePillValue}>{fmtScoreNum(loopScore.breakdown?.logging?.value)}</Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            </GlassCard>
+          </FadeIn>
+        )}
+
+        {/* Weekly Pattern (resurfaced from Home, Reinvention Cycle 1) */}
+        {weeklyPatternText(weeklyReport) && (
+          <FadeIn delay={100}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => { haptic.light(); navigation.navigate('WeeklyReport'); }}
+              accessibilityRole="button"
+              accessibilityLabel={`Weekly pattern. ${weeklyPatternText(weeklyReport)} Tap for the full weekly report.`}
+            >
+              <GlassCard accent={accent} style={styles.patternCard}>
+                <Text style={styles.patternLabel}>WEEKLY PATTERN</Text>
+                <Text style={styles.patternText}>{weeklyPatternText(weeklyReport)}</Text>
+                <Text style={styles.patternHint}>Tap for the full weekly report</Text>
+              </GlassCard>
+            </TouchableOpacity>
+          </FadeIn>
+        )}
+
+        <FadeIn delay={stagger(2, 100)}>
+        {/* Insights */}
+        {(
           <>
             {/* Status Badges */}
             {insights.length > 0 && (
               <View style={styles.statusRow}>
                 {alertCount > 0 && (
-                  <View style={[styles.statusBadge, { backgroundColor: '#2A1010' }]}>
-                    <Text style={[styles.statusBadgeText, { color: '#EF5350' }]}>🚨 {alertCount} Notable</Text>
+                  <View style={[styles.statusBadge, { backgroundColor: T('#2A1010', 'background') }]}>
+                    <Text style={[styles.statusBadgeText, { color: T('#EF5350', 'text') }]}>🚨 {alertCount} Notable</Text>
                   </View>
                 )}
                 {warningCount > 0 && (
-                  <View style={[styles.statusBadge, { backgroundColor: '#2A1E10' }]}>
-                    <Text style={[styles.statusBadgeText, { color: '#FF8FA3' }]}>⚠️ {warningCount} Watch</Text>
+                  <View style={[styles.statusBadge, { backgroundColor: T('#2A1E10', 'background') }]}>
+                    <Text style={[styles.statusBadgeText, { color: T('#FF8FA3', 'text') }]}>⚠️ {warningCount} Watch</Text>
                   </View>
                 )}
                 {successCount > 0 && (
-                  <View style={[styles.statusBadge, { backgroundColor: '#102A14' }]}>
-                    <Text style={[styles.statusBadgeText, { color: '#66BB6A' }]}>✅ {successCount} Great</Text>
+                  <View style={[styles.statusBadge, { backgroundColor: T('#102A14', 'background') }]}>
+                    <Text style={[styles.statusBadgeText, { color: T('#66BB6A', 'text') }]}>✅ {successCount} Great</Text>
                   </View>
                 )}
               </View>
-            )}
-
-            {/* AI Summary Card */}
-            {!loading && insights.length > 0 && (
-              <GlassCard style={styles.aiCard}>
-                <View style={styles.aiCardHeader}>
-                  <Text style={styles.aiCardIcon}>🤖</Text>
-                  <Text style={styles.aiCardTitle}>AI Analysis</Text>
-                  <Text style={[styles.aiCardBadge, { backgroundColor: accent }]}>Groq AI</Text>
-                </View>
-                {aiSummary ? (
-                  <>
-                    <Text style={styles.aiCardText}>{aiSummary}</Text>
-                    <TouchableOpacity style={[styles.refreshButton, { borderColor: accent }]} onPress={refreshAISummary}>
-                      <Text style={[styles.refreshButtonText, { color: accent }]}>🔄 New Insight</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : aiLoading ? (
-                  <View style={styles.aiLoadingRow}>
-                    <ActivityIndicator size="small" color={accent} />
-                    <Text style={[styles.aiLoadingText, { color: accent }]}>Analyzing your patterns...</Text>
-                  </View>
-                ) : (
-                  <TouchableOpacity style={[styles.refreshButton, { borderColor: accent }]} onPress={refreshAISummary}>
-                    <Text style={[styles.refreshButtonText, { color: accent }]}>✨ Generate AI Insight</Text>
-                  </TouchableOpacity>
-                )}
-              </GlassCard>
             )}
 
             {/* Insights List */}
@@ -310,11 +298,20 @@ export default function InsightsScreen() {
                 <ActivityIndicator size="large" color={accent} />
                 <Text style={styles.loadingText}>Analyzing your patterns...</Text>
               </View>
+            ) : loadError ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyEmoji}>⚠️</Text>
+                <Text style={styles.emptyTitle}>Could not load insights</Text>
+                <Text style={styles.emptyText}>Check your connection and try again.</Text>
+                <TouchableOpacity style={[styles.retryBtn, { backgroundColor: accent }]} onPress={() => { haptic.light(); loadInsights(); }}>
+                  <Text style={styles.retryBtnText}>Try Again</Text>
+                </TouchableOpacity>
+              </View>
             ) : insights.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyEmoji}>✨</Text>
+                <SparkleStarsIcon size={50} tint={accent} />
                 <Text style={styles.emptyTitle}>No insights yet</Text>
-                <Text style={styles.emptyText}>Log glucose readings to unlock AI-powered pattern analysis.</Text>
+                <Text style={styles.emptyText}>Log glucose readings to see patterns.</Text>
               </View>
             ) : (
               insights.map((insight) => {
@@ -324,34 +321,36 @@ export default function InsightsScreen() {
                 return (
                   <TouchableOpacity
                     key={insight.id}
-                    style={[styles.insightCard, { backgroundColor: colors.bg, borderLeftColor: colors.border }]}
                     onPress={() => { haptic.light(); setExpandedId(isExpanded ? null : insight.id); }}
                     activeOpacity={0.7}
+                    style={{ marginBottom: 12 }}
                   >
-                    <View style={styles.insightTop}>
-                      <Text style={styles.insightIcon}>{insight.icon}</Text>
-                      <View style={styles.insightBody}>
-                        <View style={styles.insightTitleRow}>
-                          <Text style={styles.insightTitle} numberOfLines={1}>{insight.title}</Text>
-                          <View style={[styles.typeBadge, { backgroundColor: colors.badge + '20' }]}>
-                            <Text style={[styles.typeBadgeText, { color: colors.badge }]} numberOfLines={1}>
-                              {TYPE_LABELS[insight.type] || 'Info'}
-                            </Text>
+                    <GlassCard accent={colors.border}>
+                      <View style={styles.insightTop}>
+                        <Text style={styles.insightIcon}>{insight.icon}</Text>
+                        <View style={styles.insightBody}>
+                          <View style={styles.insightTitleRow}>
+                            <Text style={styles.insightTitle} numberOfLines={1}>{insight.title}</Text>
+                            <View style={[styles.typeBadge, { backgroundColor: colors.badge + '20' }]}>
+                              <Text style={[styles.typeBadgeText, { color: colors.badge }]} numberOfLines={1}>
+                                {TYPE_LABELS[insight.type] || 'Info'}
+                              </Text>
+                            </View>
                           </View>
+                          <Text style={styles.insightSummary}>{insight.summary}</Text>
                         </View>
-                        <Text style={styles.insightSummary}>{insight.summary}</Text>
                       </View>
-                    </View>
 
-                    {isExpanded && insight.detail && (
-                      <View style={styles.insightDetail}>
-                        <Text style={styles.insightDetailText}>{insight.detail}</Text>
-                      </View>
-                    )}
+                      {isExpanded && insight.detail && (
+                        <View style={styles.insightDetail}>
+                          <Text style={styles.insightDetailText}>{insight.detail}</Text>
+                        </View>
+                      )}
 
-                    {insight.detail && (
-                      <Text style={styles.expandHint}>{isExpanded ? 'Tap to collapse ▲' : 'Tap for details ▼'}</Text>
-                    )}
+                      {insight.detail && (
+                        <Text style={styles.expandHint}>{isExpanded ? 'Tap to collapse ▲' : 'Tap for details ▼'}</Text>
+                      )}
+                    </GlassCard>
                   </TouchableOpacity>
                 );
               })
@@ -359,121 +358,30 @@ export default function InsightsScreen() {
           </>
         )}
 
-        {/* ======== TRENDS TAB ======== */}
-        {activeTab === 'trends' && (
-          <>
-            {/* Trends Header */}
-            <GlassCard style={styles.trendsHeader}>
-              <Text style={styles.trendsHeaderIcon}>📈</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.trendsHeaderTitle}>AI Trend Notifications</Text>
-                <Text style={styles.trendsHeaderSub}>Patterns, streaks & alerts spotted by Groq AI</Text>
-              </View>
-              {aiTrends.length > 0 && (
-                <TouchableOpacity onPress={refreshAITrends} style={styles.trendsRefreshBtn}>
-                  <Text style={styles.trendsRefreshText}>🔄</Text>
-                </TouchableOpacity>
-              )}
-            </GlassCard>
-
-            {trendsLoading ? (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator size="large" color={accent} />
-                <Text style={styles.loadingText}>AI is scanning your data for trends...</Text>
-              </View>
-            ) : aiTrends.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyEmoji}>📈</Text>
-                <Text style={styles.emptyTitle}>No trends yet</Text>
-                <Text style={styles.emptyText}>Log glucose readings and AI will spot patterns, streaks, and trends for you.</Text>
-              </View>
-            ) : (
-              aiTrends.map((trend) => {
-                const colors = TYPE_COLORS[trend.type] || TYPE_COLORS.info;
-                const catIcon = CATEGORY_ICONS[trend.category] || '🔍';
-
-                return (
-                  <View
-                    key={trend.id}
-                    style={[styles.trendCard, { backgroundColor: colors.bg, borderLeftColor: colors.border }]}
-                  >
-                    <View style={styles.trendTop}>
-                      <Text style={styles.trendIcon}>{trend.icon}</Text>
-                      <View style={styles.trendBody}>
-                        <View style={styles.trendTitleRow}>
-                          <Text style={styles.trendTitle} numberOfLines={1}>{trend.title}</Text>
-                          <View style={[styles.categoryBadge, { backgroundColor: colors.badge + '15' }]}>
-                            <Text style={[styles.categoryBadgeText, { color: colors.badge }]} numberOfLines={1}>
-                              {catIcon} {trend.category}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={styles.trendMessage}>{trend.message}</Text>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })
-            )}
-
-            {/* Refresh Trends Button */}
-            {aiTrends.length > 0 && !trendsLoading && (
-              <TouchableOpacity style={[styles.refreshButton, { borderColor: accent }]} onPress={refreshAITrends}>
-                <Text style={[styles.refreshButtonText, { color: accent }]}>🔄 New Trends</Text>
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-
         {/* Disclaimer */}
-        <View style={styles.disclaimerBox}>
+        <GlassCard style={{ marginTop: 10, marginBottom: 30 }}>
           <Text style={styles.disclaimerText}>
-            💚  Insights and trends are observations based on your data — not medical advice. Always work with your care team for health decisions.
+            💚  Insights are observations based on your data — not medical advice. Always work with your care team for health decisions.
           </Text>
-        </View>
+        </GlassCard>
         </FadeIn>
       </View>
     </ScrollView>
   );
 }
 
-function SummaryPill({ label, value, color }) {
-  return (
-    <View style={styles.summaryPill}>
-      <Text style={[styles.summaryValue, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Text>
-      <Text style={styles.summaryLabel} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 20 },
 
-  // ── Daily Motivation ──────────────────────
-  motivationCard: {
-    flexDirection: 'row',
-    backgroundColor: '#0E1530',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-  },
-  motivationAccent: { width: 4, alignSelf: 'stretch' },
-  motivationInner: { flex: 1, padding: 18 },
-  motivationLabel: { fontSize: TYPE.xs, fontWeight: TYPE.bold, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 },
-  motivationText: { fontSize: TYPE.md, color: '#fff', lineHeight: 22, fontStyle: 'italic' },
-  motivationLoading: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  motivationLoadingText: { fontSize: TYPE.sm, marginLeft: 10 },
 
   // ── Feature Buttons ───────────────────────
   featureRow: { flexDirection: 'row', gap: 10, marginBottom: 20 },
   featureBtn: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: '#0E1530',
-    borderRadius: 16,
+    backgroundColor: 'rgba(26,29,32,0.75)',
+    borderRadius: 20,
     paddingVertical: 16,
     paddingHorizontal: 6,
     borderWidth: 1,
@@ -483,18 +391,18 @@ const styles = StyleSheet.create({
   featureBtnSub: { fontSize: 10, color: 'rgba(255,255,255,0.55)' },
 
   // ── Time Range ────────────────────────────
-  rangeRow: { flexDirection: 'row', backgroundColor: '#0E1530', borderRadius: 14, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  rangeRow: { flexDirection: 'row', backgroundColor: 'rgba(26,29,32,0.75)', borderRadius: 20, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   rangeTab: { flex: 1, paddingVertical: 10, borderRadius: 12, alignItems: 'center' },
-  rangeTabActive: {},
+  rangeTabActive: { backgroundColor: '#5EA8E8' },
   rangeTabText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.60)', fontWeight: TYPE.semibold },
-  rangeTabTextActive: { color: '#fff' },
+  rangeTabTextActive: { color: '#101214' },
 
   // ── Tab Switcher ──────────────────────────
-  tabRow: { flexDirection: 'row', backgroundColor: '#0E1530', borderRadius: 14, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  tabRow: { flexDirection: 'row', backgroundColor: 'rgba(26,29,32,0.75)', borderRadius: 20, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   tab: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
-  tabActive: {},
+  tabActive: { backgroundColor: '#5EA8E8' },
   tabText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.60)', fontWeight: TYPE.bold },
-  tabTextActive: { color: '#fff' },
+  tabTextActive: { color: '#101214' },
 
   // ── Status Badges ─────────────────────────
   statusRow: { flexDirection: 'row', gap: 8, marginBottom: 18, flexWrap: 'wrap' },
@@ -502,15 +410,19 @@ const styles = StyleSheet.create({
   statusBadgeText: { fontSize: TYPE.sm, fontWeight: TYPE.bold },
 
   // ── Loading / Empty ───────────────────────
-  loadingBox: { alignItems: 'center', paddingVertical: 60 },
+  loadingBox: { alignItems: 'center', paddingVertical: 30 },
   loadingText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.45)', marginTop: 15 },
   emptyState: { alignItems: 'center', paddingVertical: 50 },
   emptyEmoji: { fontSize: 60, marginBottom: 15 },
   emptyTitle: { fontSize: TYPE.xl, fontWeight: TYPE.bold, color: '#fff', marginBottom: 8 },
   emptyText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', textAlign: 'center', lineHeight: 22 },
+  retryBtn: { marginTop: 20, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 24 },
+  retryBtnText: { fontSize: TYPE.md, fontWeight: TYPE.bold, color: '#fff' },
+  retryBtn: { marginTop: 20, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 24 },
+  retryBtnText: { fontSize: TYPE.md, fontWeight: TYPE.bold, color: '#fff' },
 
   // ── Insight Cards ────────────────────────
-  insightCard: { borderRadius: 14, padding: 18, marginBottom: 12, borderLeftWidth: 4 },
+  insightCard: { borderRadius: 20, padding: 18, marginBottom: 12, borderLeftWidth: 4 },
   insightTop: { flexDirection: 'row', alignItems: 'flex-start' },
   insightIcon: { fontSize: TYPE.h3, marginRight: 14 },
   insightBody: { flex: 1 },
@@ -519,7 +431,7 @@ const styles = StyleSheet.create({
   typeBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12 },
   typeBadgeText: { fontSize: 11, fontWeight: TYPE.bold },
   insightSummary: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.60)', lineHeight: 21 },
-  insightDetail: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' },
+  insightDetail: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)' },
   insightDetailText: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', lineHeight: 20, fontStyle: 'italic' },
   expandHint: { fontSize: 11, color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginTop: 10 },
 
@@ -528,23 +440,24 @@ const styles = StyleSheet.create({
   aiCardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   aiCardIcon: { fontSize: TYPE.h3, marginRight: 8 },
   aiCardTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', flex: 1 },
-  aiCardBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, fontSize: 11, fontWeight: TYPE.bold, color: '#fff', overflow: 'hidden' },
+  aiCardBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, fontSize: 11, fontWeight: TYPE.bold, color: '#5EA8E8', backgroundColor: '#23272C', overflow: 'hidden' },
   aiCardText: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.60)', lineHeight: 22 },
   aiLoadingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   aiLoadingText: { fontSize: TYPE.sm, marginLeft: 10 },
-  refreshButton: { alignSelf: 'center', marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1 },
+  refreshButton: { alignSelf: 'center', marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1 },
   refreshButtonText: { fontSize: TYPE.md, fontWeight: TYPE.bold },
+  updatedTimestamp: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginTop: 6, marginBottom: 4 },
 
   // ── Trends Tab ────────────────────────────
   trendsHeader: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 16, marginBottom: 16 },
   trendsHeaderIcon: { fontSize: 28, marginRight: 12 },
   trendsHeaderTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff' },
   trendsHeaderSub: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', marginTop: 2 },
-  trendsRefreshBtn: { padding: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' },
+  trendsRefreshBtn: { padding: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)' },
   trendsRefreshText: { fontSize: TYPE.lg },
 
   // ── Trend Cards ───────────────────────────
-  trendCard: { borderRadius: 14, padding: 16, marginBottom: 12, borderLeftWidth: 4 },
+  trendCard: { borderRadius: 20, padding: 18, marginBottom: 12, borderLeftWidth: 4 },
   trendTop: { flexDirection: 'row', alignItems: 'flex-start' },
   trendIcon: { fontSize: TYPE.h3, marginRight: 12 },
   trendBody: { flex: 1 },
@@ -554,7 +467,27 @@ const styles = StyleSheet.create({
   categoryBadgeText: { fontSize: TYPE.xs, fontWeight: TYPE.bold, textTransform: 'capitalize' },
   trendMessage: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.55)', lineHeight: 21 },
 
+  // ── Loop Score ──────────────────────────
+  loopScoreCard: { marginBottom: 20 },
+  loopScoreRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  loopScoreLeft: { flexDirection: 'row', alignItems: 'baseline' },
+  loopScoreValue: { fontSize: 40, fontWeight: TYPE.heavy ?? '800' },
+  loopScoreMax: { color: 'rgba(255,255,255,0.4)', fontSize: 14, fontWeight: TYPE.semibold },
+  loopScoreRight: { flex: 1 },
+  loopScoreTitle: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: TYPE.bold, letterSpacing: 1, marginBottom: 2 },
+  loopScoreWindow: { color: 'rgba(255,255,255,0.45)', fontSize: 11, marginBottom: 8 },
+  loopScoreBreakdown: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  loopScorePill: { alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.08)' },
+  loopScorePillLabel: { color: 'rgba(255,255,255,0.5)', fontSize: 9, fontWeight: TYPE.semibold },
+  loopScorePillValue: { color: '#fff', fontSize: 11, fontWeight: TYPE.bold },
+
+  // ── Weekly Pattern ──────────────────────
+  patternCard: { marginBottom: 20 },
+  patternLabel: { fontSize: TYPE.xs, fontWeight: TYPE.semibold, color: '#D6E6F2', letterSpacing: 2.4, marginBottom: 8 },
+  patternText: { fontSize: TYPE.md, color: '#fff', fontWeight: TYPE.semibold, lineHeight: 21 },
+  patternHint: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', marginTop: 8, lineHeight: 16 },
+
   // ── Disclaimer ────────────────────────────
-  disclaimerBox: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, marginTop: 10, marginBottom: 30, backgroundColor: '#0C1228' },
+  disclaimerBox: { borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, marginTop: 10, marginBottom: 30, backgroundColor: 'rgba(26,29,32,0.75)' },
   disclaimerText: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.55)', lineHeight: 18, textAlign: 'center' },
-});
+}));

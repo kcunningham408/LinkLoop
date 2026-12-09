@@ -2,25 +2,26 @@
   "expo": {
     "name": "LinkLoop",
     "slug": "linkloop-lite",
-    "version": "1.8.1",
+    "scheme": "linkloop",
+    "version": "2.2.0",
     "owner": "kcunningham408",
     "description": "T1D glucose tracking with Dexcom CGM integration, Care Circle sharing, and AI-powered insights.",
     "githubUrl": "https://github.com/kcunningham408/linkloop",
     "orientation": "portrait",
     "icon": "./assets/applogonew.png",
-    "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/applogonew.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F1F40"
+      "backgroundColor": "#101214"
     },
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.vibecmd.linkloop",
-      "buildNumber": "73",
+      "buildNumber": "235",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -28,24 +29,55 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/applogonew.png",
-        "backgroundColor": "#0F1F40"
+        "backgroundColor": "#101214"
       },
       "package": "com.vibecmd.linkloop",
-      "versionCode": 11,
+      "versionCode": 71,
       "permissions": []
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "runtimeVersion": "1.5.0",
+    "runtimeVersion": "2.1.0",
     "plugins": [
       "expo-updates",
       [
         "expo-notifications",
         {
           "icon": "./assets/applogonew.png",
-          "color": "#0F1F40",
+          "color": "#101214",
           "defaultChannel": "alerts"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LinkLoop uses your photo library to let you set a profile picture visible to your Care Circle.",
+          "cameraPermission": "LinkLoop uses your camera to let you take a profile photo for your Care Circle."
+        }
+      ],
+      "./plugins/withWatchApp/withWatchApp",
+      "./plugins/withHealthKit/withHealthKit",
+      "./plugins/withWidgets/withWidgets",
+      "./plugins/withSiriShortcuts/withSiriShortcuts",
+      "./plugins/withGoogleAssistant/withGoogleAssistant",
+      "./plugins/withSigning/withSigning",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/applogonew.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#101214"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
         }
       ]
     ],
@@ -55,7 +87,7 @@
       }
     },
     "updates": {
-      "enabled": false,
+      "enabled": true,
       "url": "https://u.expo.dev/fe571b30-5832-4068-b4cd-327399d778c6"
     }
   }

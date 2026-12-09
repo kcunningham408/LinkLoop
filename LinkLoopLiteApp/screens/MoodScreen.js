@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator, Alert, KeyboardAvoidingView,
@@ -11,14 +12,16 @@ import {
     View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { moodAPI } from '../services/api';
+import { moodAPI, notesAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const MOOD_OPTIONS = [
   { emoji: '😊', label: 'great', display: 'Great' },
   { emoji: '🙂', label: 'good', display: 'Good' },
@@ -40,6 +43,8 @@ export default function MoodScreen() {
   const [selectedMood, setSelectedMood] = useState(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [showNote, setShowNote] = useState(false);
   const [entries, setEntries] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +63,7 @@ export default function MoodScreen() {
       if (entriesData.status === 'fulfilled') setEntries(entriesData.value);
       if (statsData.status === 'fulfilled') setStats(statsData.value);
     } catch (err) {
-      console.log('Mood load error:', err);
+      // mood load failed — UI shows empty state
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -69,19 +74,42 @@ export default function MoodScreen() {
 
   const onRefresh = () => { haptic.light(); setRefreshing(true); loadData(); };
 
+  const handleQuickLog = async (mood) => {
+    haptic.medium();
+    setQuickSaving(true);
+    try {
+      await moodAPI.log(mood.emoji, mood.label, '');
+      haptic.success();
+      setSelectedMood(null);
+      loadData();
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Could not save mood entry');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
   const handleLogMood = async () => {
-    if (!selectedMood) {
-      Alert.alert('Select a Mood', 'Tap how you\'re feeling to log it.');
+    const cleanNote = note.trim();
+    if (!selectedMood && !cleanNote) {
+      Alert.alert('Add a Mood or Note', 'Choose how you feel or write a note to save.');
       return;
     }
     haptic.medium();
 
     setSaving(true);
     try {
-      await moodAPI.log(selectedMood.emoji, selectedMood.label, note.trim());
+      if (selectedMood) {
+        await moodAPI.log(selectedMood.emoji, selectedMood.label, cleanNote);
+      } else {
+        await notesAPI.add(cleanNote);
+      }
       haptic.success();
       setSelectedMood(null);
       setNote('');
+      if (!selectedMood) {
+        Alert.alert('Note Saved', 'Your note was added to the glucose timeline.');
+      }
       loadData();
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not save mood entry');
@@ -152,8 +180,8 @@ export default function MoodScreen() {
       >
         {/* Header */}
         <ScreenHeader
-          title="How Are You Feeling?"
-          subtitle="Track your mood alongside your glucose — AI will learn your patterns"
+          title="Mood & Notes"
+          subtitle="Log how you feel or save a note without adding a glucose reading"
         />
 
         <View style={styles.content}>
@@ -165,9 +193,10 @@ export default function MoodScreen() {
                 key={mood.label}
                 style={[
                   styles.moodOption,
-                  selectedMood?.label === mood.label && [styles.moodOptionSelected, { borderColor: accent }],
+                  selectedMood?.label === mood.label && [styles.moodOptionSelected, { borderColor: accent, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } }],
                 ]}
                 onPress={() => { haptic.selection(); setSelectedMood(mood); }}
+                onLongPress={() => handleQuickLog(mood)}
               >
                 <Text style={styles.moodEmoji}>{mood.emoji}</Text>
                 <Text style={[
@@ -177,16 +206,17 @@ export default function MoodScreen() {
               </TouchableOpacity>
             ))}
           </View>
+          <Text style={styles.quickLogHint}>Long press to quick-log without a note</Text>
           </FadeIn>
 
           <FadeIn delay={stagger(1, 100)}>
-          {/* Note Input */}
+          {/* Notes are always available; no mood or manual glucose entry is required. */}
           <View style={styles.noteContainer}>
-            <Text style={styles.noteLabel}>📝 Quick Note (optional)</Text>
+            <Text style={styles.noteLabel}>📝 Note {selectedMood ? '(optional)' : '(save on its own)'}</Text>
             <TextInput
-              style={styles.noteInput}
-              placeholder="What's going on? Pizza night, stressful day, feeling off..."
-              placeholderTextColor="#888"
+              style={[styles.noteInput, !note && { minHeight: 40 }]}
+              placeholder="What's going on? Pizza night, stressful day..."
+              placeholderTextColor={T("#888", 'text')}
               value={note}
               onChangeText={setNote}
               multiline
@@ -194,36 +224,34 @@ export default function MoodScreen() {
               returnKeyType="done"
               blurOnSubmit
             />
-            <Text style={styles.noteCount}>{note.length}/500</Text>
+            {note.length > 0 && <Text style={styles.noteCount}>{note.length}/500</Text>}
           </View>
 
           {/* Log Button */}
           <TouchableOpacity
-            style={[styles.logButton, { backgroundColor: accent }, !selectedMood && styles.logButtonDisabled]}
+            style={[styles.logButton, !selectedMood && !note.trim() && styles.logButtonDisabled]}
             onPress={handleLogMood}
-            disabled={!selectedMood || saving}
+            disabled={(!selectedMood && !note.trim()) || saving}
           >
+            <LinearGradient
+              colors={(selectedMood || note.trim()) ? [accent, accent + 'CC'] : [T('rgba(42,58,80,0.5)', 'text'), T('rgba(42,58,80,0.3)', 'text')]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={styles.logButtonGradient}
+            >
             {saving ? (
-              <ActivityIndicator color="#fff" />
+              <Text style={styles.logButtonText}>Saving</Text>
             ) : (
               <Text style={styles.logButtonText}>
-                {selectedMood ? `Log ${selectedMood.emoji} ${selectedMood.display}` : 'Select a mood above'}
+                {selectedMood ? `Save ${selectedMood.emoji} ${selectedMood.display}` : note.trim() ? 'Save note only' : 'Choose a mood or write a note'}
               </Text>
             )}
+            </LinearGradient>
           </TouchableOpacity>
 
-          {/* AI Info Card */}
-          <View style={styles.aiInfoCard}>
-            <Text style={styles.aiInfoIcon}>🧠</Text>
-            <Text style={styles.aiInfoText}>
-              Your mood entries and notes are shared with AI Insights — over time, it'll spot correlations 
-              between how you feel and your glucose patterns.
-            </Text>
-          </View>
 
           {/* Mood Stats */}
           {stats && stats.totalEntries > 0 && (
-            <View style={styles.statsCard}>
+            <GlassCard accent={accent}>
               <Text style={styles.statsTitle}>📊 This Week's Mood</Text>
               <View style={styles.statsRow}>
                 <View style={styles.statBox}>
@@ -261,30 +289,31 @@ export default function MoodScreen() {
                   })}
                 </View>
               )}
-            </View>
+            </GlassCard>
           )}
 
           {/* Recent Entries */}
           <Text style={styles.sectionTitle}>Recent Entries</Text>
           {loading ? (
-            <ActivityIndicator size="small" color={accent} style={{ paddingVertical: 30 }} />
+            <Text style={styles.loadingText}>Loading entries</Text>
           ) : entries.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyEmoji}>📝</Text>
               <Text style={styles.emptyTitle}>No mood entries yet</Text>
-              <Text style={styles.emptyText}>Tap a mood above to start tracking how you feel</Text>
+              <Text style={styles.emptyText}>Tap a mood above to log how you feel. Entries appear here and give Ask Loop helpful context.</Text>
               <View style={styles.emptyNudge}>
-                <Text style={styles.emptyNudgeText}>🧠 Mood data helps your AI Insights get smarter — log daily for the best results!</Text>
+                <Text style={styles.emptyNudgeText}>Mood entries give Ask Loop more context.</Text>
               </View>
             </View>
           ) : (
             entries.map((entry) => (
               <TouchableOpacity
                 key={entry._id}
-                style={styles.entryCard}
                 onPress={() => openEdit(entry)}
                 onLongPress={() => handleDelete(entry._id)}
+                style={{ marginBottom: 10 }}
               >
+                <GlassCard accent={accent}>
                 <View style={styles.entryHeader}>
                   <Text style={styles.entryEmoji}>{entry.emoji}</Text>
                   <View style={styles.entryInfo}>
@@ -292,11 +321,15 @@ export default function MoodScreen() {
                       {MOOD_OPTIONS.find(m => m.label === entry.label)?.display || entry.label}
                     </Text>
                     <Text style={styles.entryTime} numberOfLines={1}>{timeAgo(entry.timestamp)}</Text>
+                    {entry.authorName && entry.authorId && (user?._id || user?.id) && entry.authorId !== (user?._id || user?.id) ? (
+                      <Text style={styles.entryAuthor} numberOfLines={1}>by {entry.authorName}</Text>
+                    ) : null}
                   </View>
                 </View>
                 {entry.note ? (
                   <Text style={styles.entryNote}>{entry.note}</Text>
                 ) : null}
+                </GlassCard>
               </TouchableOpacity>
             ))
           )}
@@ -311,6 +344,7 @@ export default function MoodScreen() {
       {/* Edit Mood Modal */}
       <Modal visible={!!editEntry} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
+          
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>✏️ Edit Mood Entry</Text>
 
@@ -320,7 +354,7 @@ export default function MoodScreen() {
                   key={mood.label}
                   style={[
                     styles.moodOption,
-                    editMood?.label === mood.label && [styles.moodOptionSelected, { borderColor: accent }],
+                    editMood?.label === mood.label && [styles.moodOptionSelected, { borderColor: accent, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } }],
                     { width: '23%', marginBottom: 8 },
                   ]}
                   onPress={() => setEditMood(mood)}
@@ -338,7 +372,7 @@ export default function MoodScreen() {
             <TextInput
               style={styles.editNoteInput}
               placeholder="Optional note..."
-              placeholderTextColor="#888"
+              placeholderTextColor={T("#888", 'text')}
               value={editNote}
               onChangeText={setEditNote}
               multiline
@@ -350,7 +384,7 @@ export default function MoodScreen() {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.saveButton, { backgroundColor: accent }]} onPress={handleSaveEdit} disabled={editSaving}>
-                {editSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveButtonText}>Save</Text>}
+                {editSaving ? <Text style={styles.saveButtonText}>Saving</Text> : <Text style={styles.saveButtonText}>Save</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -360,7 +394,7 @@ export default function MoodScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
 
   content: { padding: 20 },
@@ -374,27 +408,29 @@ const styles = StyleSheet.create({
   },
   moodOption: {
     width: '23%',
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: '#1A1D20',
+    borderRadius: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    marginBottom: 10,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.08)',
+    marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
   },
   moodOptionSelected: {
-    borderColor: '#4A90D9',
-    backgroundColor: 'rgba(74,144,217,0.15)',
+    // borderColor set via inline style with accent
+    borderWidth: 2,
   },
   moodEmoji: { fontSize: TYPE.h1, marginBottom: 4 },
   moodLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)', textAlign: 'center' },
-  moodLabelSelected: { color: '#4A90D9', fontWeight: TYPE.bold },
+  moodLabelSelected: { fontWeight: TYPE.bold },
+  quickLogHint: { fontSize: 11, color: 'rgba(255,255,255,0.35)', textAlign: 'center', marginTop: -10, marginBottom: 16 },
 
   // Note Input
   noteContainer: { marginBottom: 20 },
   noteLabel: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.70)', marginBottom: 8 },
   noteInput: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderRadius: 12,
     padding: 15,
     color: '#fff',
@@ -402,48 +438,51 @@ const styles = StyleSheet.create({
     minHeight: 80,
     textAlignVertical: 'top',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   noteCount: { fontSize: 11, color: 'rgba(255,255,255,0.40)', textAlign: 'right', marginTop: 4 },
 
   // Log Button
   logButton: {
-    backgroundColor: '#4A90D9',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
+    borderRadius: 20,
+    overflow: 'hidden',
     marginBottom: 20,
   },
-  logButtonDisabled: { backgroundColor: 'rgba(42,58,80,0.5)', opacity: 0.6 },
+  logButtonGradient: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    borderRadius: 20,
+  },
+  logButtonDisabled: { opacity: 0.6 },
   logButtonText: { color: '#fff', fontSize: TYPE.lg, fontWeight: TYPE.bold },
 
   // AI Info Card
   aiInfoCard: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(26,29,32,0.75)',
+    borderRadius: 20,
     padding: 15,
     flexDirection: 'row',
     alignItems: 'flex-start',
     marginBottom: 25,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   aiInfoIcon: { fontSize: 20, marginRight: 12, marginTop: 2 },
   aiInfoText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 19 },
 
   // Stats Card
   statsCard: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(26,29,32,0.75)',
+    borderRadius: 20,
     padding: 18,
     marginBottom: 25,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   statsTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginBottom: 15 },
   statsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 15 },
   statBox: { alignItems: 'center' },
-  statValue: { fontSize: TYPE.h3, fontWeight: TYPE.bold, color: '#4A90D9' },
+  statValue: { fontSize: TYPE.h3, fontWeight: TYPE.bold, color: '#fff' },
   statLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
 
   // Frequency bars
@@ -453,53 +492,55 @@ const styles = StyleSheet.create({
   freqBarBg: {
     flex: 1,
     height: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderRadius: 4,
     marginHorizontal: 8,
     overflow: 'hidden',
   },
-  freqBarFill: { height: 8, backgroundColor: '#4A90D9', borderRadius: 4 },
+  freqBarFill: { height: 8, borderRadius: 4 },
   freqCount: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', width: 25, textAlign: 'right' },
 
   // Section
-  sectionTitle: { fontSize: TYPE.xl, fontWeight: TYPE.bold, color: '#fff', marginBottom: 15 },
+  sectionTitle: { fontSize: TYPE.xs, fontWeight: TYPE.bold, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: 2.5, marginBottom: 15 },
+  loadingText: { fontSize: 13, color: 'rgba(255,255,255,0.45)', textAlign: 'center', paddingVertical: 30 },
 
   // Empty state
   emptyState: {
     alignItems: 'center',
     paddingVertical: 40,
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(26,29,32,0.75)',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   emptyEmoji: { fontSize: 40, marginBottom: 10 },
   emptyTitle: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff', marginBottom: 6 },
   emptyText: { fontSize: 13, color: 'rgba(255,255,255,0.55)' },
-  emptyNudge: { marginTop: 14, backgroundColor: 'rgba(74,144,217,0.10)', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 16, borderWidth: 1, borderColor: 'rgba(74,144,217,0.20)' },
+  emptyNudge: { marginTop: 14, backgroundColor: 'rgba(94,168,232,0.10)', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 16, borderWidth: 1, borderColor: 'rgba(94,168,232,0.20)' },
   emptyNudgeText: { fontSize: 13, color: '#7BB3E0', textAlign: 'center', lineHeight: 19 },
 
   // Entry Cards
   entryCard: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(26,29,32,0.75)',
+    borderRadius: 20,
     padding: 15,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   entryHeader: { flexDirection: 'row', alignItems: 'center' },
   entryEmoji: { fontSize: TYPE.h2, marginRight: 12 },
   entryInfo: { flex: 1 },
   entryLabel: { fontSize: 15, fontWeight: TYPE.bold, color: '#fff' },
   entryTime: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.45)', marginTop: 2 },
+  entryAuthor: { fontSize: 11, color: 'rgba(255,255,255,0.40)', marginTop: 1 },
   entryNote: {
     fontSize: 13,
     color: 'rgba(255,255,255,0.55)',
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.06)',
+    borderTopColor: 'rgba(255,255,255,0.10)',
     lineHeight: 19,
   },
 
@@ -513,14 +554,14 @@ const styles = StyleSheet.create({
 
   // Edit Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: 'rgba(10,18,40,0.96)', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 25, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  modalContent: { backgroundColor: 'rgba(16,18,20,0.96)', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 25, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   modalTitle: { fontSize: 20, fontWeight: TYPE.bold, color: '#fff', marginBottom: 20, textAlign: 'center' },
   editMoodGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 15 },
   editNoteLabel: { fontSize: TYPE.md, color: 'rgba(255,255,255,0.70)', marginBottom: 8 },
-  editNoteInput: { backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 12, padding: 15, color: '#fff', fontSize: 15, minHeight: 70, textAlignVertical: 'top', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', marginBottom: 20 },
+  editNoteInput: { backgroundColor: 'rgba(255,255,255,0.10)', borderRadius: 12, padding: 15, color: '#fff', fontSize: 15, minHeight: 70, textAlignVertical: 'top', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', marginBottom: 20 },
   modalButtons: { flexDirection: 'row', gap: 12 },
-  cancelButton: { flex: 1, paddingVertical: 14, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  cancelButton: { flex: 1, paddingVertical: 14, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
   cancelButtonText: { fontSize: TYPE.lg, color: 'rgba(255,255,255,0.70)', fontWeight: TYPE.semibold },
-  saveButton: { flex: 1, paddingVertical: 14, borderRadius: 10, backgroundColor: '#4A90D9', alignItems: 'center' },
+  saveButton: { flex: 1, paddingVertical: 14, borderRadius: 10, alignItems: 'center' },
   saveButtonText: { fontSize: TYPE.lg, color: '#fff', fontWeight: TYPE.bold },
-});
+}));

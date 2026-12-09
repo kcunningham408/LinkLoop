@@ -8,14 +8,16 @@ import {
     View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import GlassCard from '../components/GlassCard';
 import ScreenHeader from '../components/ScreenHeader';
 import { FadeIn, stagger } from '../config/animations';
 import { haptic } from '../config/haptics';
 import TYPE from '../config/typography';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { useDesign, useTheme } from '../context/ThemeContext';
 import { achievementsAPI } from '../services/api';
 
+import { T, themed } from '../config/themeMap';
 const CATEGORY_INFO = {
   streak: { title: '🔥 Streaks', description: 'Consecutive in-range readings' },
   milestone: { title: '📊 Milestones', description: 'Logging achievements' },
@@ -29,6 +31,7 @@ const CATEGORY_ORDER = ['streak', 'milestone', 'consistency', 'explorer', 'commu
 export default function AchievementsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { p: dsn } = useDesign();
   const { getAccent } = useTheme();
   const isMember = user?.role === 'member';
   const accent = getAccent(isMember);
@@ -48,7 +51,7 @@ export default function AchievementsScreen() {
       setAchievements(data.achievements || []);
       setStats(data.stats || null);
     } catch (err) {
-      console.log('Achievements load error:', err);
+      // achievements load failed — UI shows empty state
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -117,7 +120,7 @@ export default function AchievementsScreen() {
           <>
             {/* Overall Progress Card */}
             <FadeIn delay={stagger(0, 100)}>
-            <View style={styles.progressCard}>
+            <GlassCard accent={accent} glow>
               <View style={styles.progressHeader}>
                 <View>
                   <Text style={styles.progressTitle}>{isMember ? `${warriorName}'s Progress` : 'Your Progress'}</Text>
@@ -154,7 +157,7 @@ export default function AchievementsScreen() {
                   </View>
                 </View>
               )}
-            </View>
+            </GlassCard>
             </FadeIn>
 
             <FadeIn delay={stagger(1, 100)}>
@@ -164,17 +167,18 @@ export default function AchievementsScreen() {
               onPress={handleCheckAchievements}
               disabled={checking}
             >
+              <View style={[styles.checkButtonGradient, { backgroundColor: dsn.ink }]}>
               {checking ? (
-                <ActivityIndicator color="#fff" />
+                <ActivityIndicator color={T("#fff", 'text')} />
               ) : (
                 <>
-                  <Text style={styles.checkButtonIcon}>🔍</Text>
                   <View>
-                    <Text style={styles.checkButtonText}>Check for New Badges</Text>
-                    <Text style={styles.checkButtonSub}>Evaluate your data for unlockable achievements</Text>
+                    <Text style={[styles.checkButtonText, { color: dsn.inkOnInk }]}>Check for new badges</Text>
+                    <Text style={[styles.checkButtonSub, { color: dsn.inkOnInk, opacity: 0.7 }]}>Looks at your data for unlocks</Text>
                   </View>
                 </>
               )}
+              </View>
             </TouchableOpacity>
 
             {/* Achievement Categories */}
@@ -189,7 +193,9 @@ export default function AchievementsScreen() {
                       key={badge.key}
                       style={[
                         styles.badgeCard,
-                        badge.unlocked ? [styles.badgeUnlocked, { borderColor: accent }] : styles.badgeLocked,
+                        badge.unlocked
+                          ? { borderColor: accent + '40', shadowColor: accent, shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } }
+                          : styles.badgeLocked,
                       ]}
                     >
                       <Text style={[
@@ -217,14 +223,16 @@ export default function AchievementsScreen() {
             ))}
 
             {/* Info card */}
-            <View style={styles.infoCard}>
+            <GlassCard accent={accent}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
               <Text style={styles.infoIcon}>💡</Text>
               <Text style={styles.infoText}>
                 {isMember
                   ? `Watch ${warriorName} earn badges for logging glucose readings, staying in range, and using LinkLoop consistently!`
                   : 'Badges are earned by logging glucose readings, staying in range, tracking your mood, and using LinkLoop consistently. Keep going — every check-in counts!'}
               </Text>
-            </View>
+              </View>
+            </GlassCard>
             </FadeIn>
           </>
         )}
@@ -233,20 +241,12 @@ export default function AchievementsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: { flex: 1, backgroundColor: 'transparent' },
 
   content: { padding: 20 },
 
-  // Progress Card
-  progressCard: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
+  // Progress Card — now wrapped in GlassCard
   progressHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -259,23 +259,22 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: 'rgba(26,34,53,0.4)',
+    backgroundColor: '#1A1D20',
     borderWidth: 3,
-    borderColor: '#4A90D9',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  progressPct: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#4A90D9' },
+  progressPct: { fontSize: TYPE.lg, fontWeight: TYPE.bold },
   progressBarBg: {
     height: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
     borderRadius: 5,
     overflow: 'hidden',
     marginBottom: 15,
   },
   progressBarFill: {
     height: 10,
-    backgroundColor: '#4A90D9',
+    backgroundColor: '#5EA8E8',
     borderRadius: 5,
   },
   quickStats: {
@@ -283,23 +282,27 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   quickStatItem: { alignItems: 'center' },
-  quickStatValue: { fontSize: TYPE.xl, fontWeight: TYPE.bold, color: '#4A90D9' },
+  quickStatValue: { fontSize: TYPE.xl, fontWeight: TYPE.bold },
   quickStatLabel: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', marginTop: 3 },
 
   // Check Button
   checkButton: {
-    backgroundColor: 'rgba(26,34,53,0.4)',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 22,
+    marginBottom: 25,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 10 },
+  },
+  checkButtonGradient: {
+    padding: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 25,
-    borderWidth: 1,
-    borderColor: '#2A3A50',
+    borderRadius: 22,
   },
   checkButtonIcon: { fontSize: TYPE.h3, marginRight: 12 },
   checkButtonText: { fontSize: TYPE.lg, fontWeight: TYPE.bold, color: '#fff' },
-  checkButtonSub: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', marginTop: 2 },
+  checkButtonSub: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.78)', marginTop: 2 },
 
   // Categories
   categorySection: { marginBottom: 25 },
@@ -326,23 +329,22 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   badgeUnlocked: {
-    backgroundColor: 'rgba(26,34,53,0.4)',
-    borderColor: '#4A90D9',
+    backgroundColor: 'rgba(26,29,32,0.94)',
   },
   badgeLocked: {
-    backgroundColor: 'rgba(10,18,40,0.94)',
-    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#0C1229',
+    borderColor: 'rgba(255,255,255,0.16)',
   },
   badgeEmoji: { fontSize: TYPE.h1, marginBottom: 6 },
   badgeEmojiLocked: { opacity: 0.6 },
   badgeTitle: { fontSize: TYPE.sm, fontWeight: TYPE.bold, color: '#fff', textAlign: 'center', marginBottom: 4 },
   badgeTitleLocked: { color: 'rgba(255,255,255,0.40)' },
   badgeDesc: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.45)', textAlign: 'center', lineHeight: 15 },
-  badgeDate: { fontSize: TYPE.xs, color: '#4A90D9', marginTop: 6 },
+  badgeDate: { fontSize: TYPE.xs, marginTop: 6 },
 
   // Info Card
   infoCard: {
-    backgroundColor: 'rgba(26,34,53,0.4)',
+    backgroundColor: '#1A1D20',
     borderRadius: 12,
     padding: 15,
     flexDirection: 'row',
@@ -353,4 +355,4 @@ const styles = StyleSheet.create({
   },
   infoIcon: { fontSize: TYPE.xl, marginRight: 12, marginTop: 2 },
   infoText: { flex: 1, fontSize: TYPE.sm, color: 'rgba(255,255,255,0.55)', lineHeight: 19 },
-});
+}));

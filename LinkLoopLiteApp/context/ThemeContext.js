@@ -1,144 +1,139 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState } from 'react';
+import { Appearance, useColorScheme } from 'react-native';
+import { DEFAULT_MODE, PALETTES, paletteFor } from '../config/design';
+import { setActivePalette } from '../config/themeMap';
 
 const THEME_KEY = '@linkloop_theme';
+const DESIGN_MODE_KEY = '@linkloop_design_mode';
 
 // ── Preset Palettes ────────────────────────────────────────────────
-// Each palette defines warrior + member accent colors and gradient pairs.
+// Forest design system (2026-11-29 full-app redo). Every palette is a
+// member of the deep-forest family: lime/fern accents over the shared
+// #101611 background, so switching palettes never leaves the system.
+// Palette ids are unchanged from the old blue system so a saved user
+// preference still resolves — it now lands on its forest counterpart.
 export const THEME_PALETTES = [
   {
+    id: 'loop',
+    name: 'Charcoal',
+    warrior: '#5EA8E8',
+    warriorDark: '#2C4A66',
+    member: '#5EA8E8',
+    memberDark: '#2C4A66',
+    gradient: ['#5EA8E8', '#3E7CB1'],
+    memberGradient: ['#5EA8E8', '#3E7CB1'],
+  },
+  {
     id: 'ocean',
-    name: 'Ocean Blue',
-    warrior: '#4A90D9',
-    warriorDark: '#3A7BC8',
-    member: '#34C759',
-    memberDark: '#2A9E47',
-    gradient: ['#4A90D9', '#3A7BC8'],
-    memberGradient: ['#34C759', '#2A9E47'],
-  },
-  {
-    id: 'sunset',
-    name: 'Sunset Coral',
-    warrior: '#FF6B6B',
-    warriorDark: '#E05555',
-    member: '#FF9F43',
-    memberDark: '#E08A30',
-    gradient: ['#FF6B6B', '#E05555'],
-    memberGradient: ['#FF9F43', '#E08A30'],
-  },
-  {
-    id: 'purple',
-    name: 'Purple Haze',
-    warrior: '#9B59B6',
-    warriorDark: '#8244A0',
-    member: '#00D4AA',
-    memberDark: '#00B895',
-    gradient: ['#9B59B6', '#8244A0'],
-    memberGradient: ['#00D4AA', '#00B895'],
-  },
-  {
-    id: 'emerald',
-    name: 'Emerald',
-    warrior: '#00D4AA',
-    warriorDark: '#00B895',
-    member: '#4A90D9',
-    memberDark: '#3A7BC8',
-    gradient: ['#00D4AA', '#00B895'],
-    memberGradient: ['#4A90D9', '#3A7BC8'],
-  },
-  {
-    id: 'crimson',
-    name: 'Crimson',
-    warrior: '#D32F2F',
-    warriorDark: '#B71C1C',
-    member: '#FF9800',
-    memberDark: '#E08A00',
-    gradient: ['#D32F2F', '#B71C1C'],
-    memberGradient: ['#FF9800', '#E08A00'],
-  },
-  {
-    id: 'midnight',
-    name: 'Midnight',
-    warrior: '#5C6BC0',
-    warriorDark: '#3F51B5',
-    member: '#26C6DA',
-    memberDark: '#00ACC1',
-    gradient: ['#5C6BC0', '#3F51B5'],
-    memberGradient: ['#26C6DA', '#00ACC1'],
-  },
-  {
-    id: 'rose',
-    name: 'Rose Gold',
-    warrior: '#E91E8C',
-    warriorDark: '#C2185B',
-    member: '#FFD54F',
-    memberDark: '#FFC107',
-    gradient: ['#E91E8C', '#C2185B'],
-    memberGradient: ['#FFD54F', '#FFC107'],
+    name: 'Slate',
+    warrior: '#8FA6B8',
+    warriorDark: '#44525E',
+    member: '#8FA6B8',
+    memberDark: '#44525E',
+    gradient: ['#8FA6B8', '#5E7484'],
+    memberGradient: ['#8FA6B8', '#5E7484'],
   },
   {
     id: 'teal',
-    name: 'Teal Breeze',
-    warrior: '#009688',
-    warriorDark: '#00796B',
-    member: '#FF7043',
-    memberDark: '#E64A19',
-    gradient: ['#009688', '#00796B'],
-    memberGradient: ['#FF7043', '#E64A19'],
+    name: 'Graphite',
+    warrior: '#C9CDD2',
+    warriorDark: '#5A6068',
+    member: '#C9CDD2',
+    memberDark: '#5A6068',
+    gradient: ['#C9CDD2', '#8E949B'],
+    memberGradient: ['#C9CDD2', '#8E949B'],
+  },
+  {
+    id: 'navy',
+    name: 'Midnight',
+    warrior: '#7EA2FF',
+    warriorDark: '#3A4A7A',
+    member: '#7EA2FF',
+    memberDark: '#3A4A7A',
+    gradient: ['#7EA2FF', '#5468B8'],
+    memberGradient: ['#7EA2FF', '#5468B8'],
   },
 ];
 
-const DEFAULT_PALETTE = THEME_PALETTES[0]; // Ocean Blue
+const DEFAULT_PALETTE_ID = 'loop';
 
-// ── Context ────────────────────────────────────────────────────────
-const ThemeContext = createContext();
+const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
-  const [palette, setPalette] = useState(DEFAULT_PALETTE);
-  const [loaded, setLoaded] = useState(false);
+  const [paletteId, setPaletteId] = useState(DEFAULT_PALETTE_ID);
+  // Saved preference: ivory | night | auto (follow the system). See config/design.js.
+  const [preference, setPreference] = useState(DEFAULT_MODE);
+  const system = useColorScheme();
+  const designMode = preference === 'auto' ? (system === 'dark' ? 'night' : 'ivory') : preference;
 
-  // Load saved theme on mount
   useEffect(() => {
-    (async () => {
-      try {
-        const saved = await AsyncStorage.getItem(THEME_KEY);
-        if (saved) {
-          const found = THEME_PALETTES.find(p => p.id === saved);
-          if (found) setPalette(found);
-        }
-      } catch (e) {
-        console.log('Theme load error:', e);
-      } finally {
-        setLoaded(true);
+    AsyncStorage.getItem(THEME_KEY).then((val) => {
+      if (val && THEME_PALETTES.find((p) => p.id === val)) {
+        setPaletteId(val);
       }
-    })();
+    });
   }, []);
 
-  const setTheme = async (paletteId) => {
-    const found = THEME_PALETTES.find(p => p.id === paletteId);
-    if (!found) return;
-    setPalette(found);
-    try {
-      await AsyncStorage.setItem(THEME_KEY, paletteId);
-    } catch (e) {
-      console.log('Theme save error:', e);
-    }
-  };
+  useEffect(() => {
+    AsyncStorage.getItem(DESIGN_MODE_KEY).then((val) => {
+      if (val && (PALETTES[val] || val === 'auto')) setPreference(val);
+    }).catch(() => {});
+  }, []);
 
-  // Convenience helper: returns the right accent for the current user role
-  const getAccent = (isMember) => isMember ? palette.member : palette.warrior;
-  const getAccentDark = (isMember) => isMember ? palette.memberDark : palette.warriorDark;
-  const getGradient = (isMember) => isMember ? palette.memberGradient : palette.gradient;
+  function setDesignMode(mode) {
+    if (!PALETTES[mode] && mode !== 'auto') return;
+    setPreference(mode);
+    AsyncStorage.setItem(DESIGN_MODE_KEY, mode).catch(() => {});
+  }
+
+  // Keep native chrome (keyboard, alerts, status bar) in step with the palette;
+  // Auto hands control back to the system.
+  useEffect(() => {
+    try { Appearance.setColorScheme(preference === 'auto' ? null : preference === 'night' ? 'dark' : 'light'); } catch (e) { /* older runtimes */ }
+  }, [preference]);
+
+  const palette = THEME_PALETTES.find((p) => p.id === paletteId) || THEME_PALETTES[0];
+  // Legacy-color mapping (config/themeMap.js) reads the active palette at
+  // render time, so it must be current before any child renders.
+  setActivePalette(paletteFor(designMode));
+
+  function setTheme(id) {
+    if (THEME_PALETTES.find((p) => p.id === id)) {
+      setPaletteId(id);
+      AsyncStorage.setItem(THEME_KEY, id);
+    }
+  }
+
+  // In the ivory/night design language the accent is ink: interactive
+  // elements are ink on the canvas, and color is reserved for glucose
+  // state. (The legacy palettes remain for the saved-preference list.)
+  const design = paletteFor(designMode);
+  function getAccent() {
+    return design.ink;
+  }
+
+  function getAccentDark() {
+    return design.inkSoft;
+  }
+
+  function getGradient() {
+    return [design.ink, design.ink];
+  }
 
   return (
     <ThemeContext.Provider value={{
-      palette,
+      paletteId,
+      palette: { ...palette, warrior: design.ink, member: design.ink, warriorDark: design.inkSoft, memberDark: design.inkSoft, gradient: [design.ink, design.ink], memberGradient: [design.ink, design.ink] },
       setTheme,
-      loaded,
       getAccent,
       getAccentDark,
       getGradient,
       palettes: THEME_PALETTES,
+      designMode,
+      designPreference: preference,
+      setDesignMode,
+      design,
     }}>
       {children}
     </ThemeContext.Provider>
@@ -149,4 +144,10 @@ export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme must be used inside ThemeProvider');
   return ctx;
+}
+
+/** The ivory/night design palette for the current mode. */
+export function useDesign() {
+  const { design, designMode, designPreference, setDesignMode } = useTheme();
+  return { p: design, mode: designMode, preference: designPreference, setMode: setDesignMode };
 }

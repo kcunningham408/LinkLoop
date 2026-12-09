@@ -1,6 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NativeModules } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import API_URL from '../config/api';
+import { resolveDemoRequest } from './demoData';
+
+// ── Demo mode (B2) ────────────────────────────────────────────────
+// When on, apiRequest serves canned sample data for Alex (demoData.js)
+// and blocks every write. AuthContext owns the flag; DemoBanner
+// registers the toast shown when a write is blocked.
+let _demoMode = false;
+let _demoWriteHandler = null;
+export const setDemoMode = (on) => { _demoMode = !!on; };
+export const isDemoMode = () => _demoMode;
+export const setDemoWriteHandler = (fn) => { _demoWriteHandler = fn; };
+export const DEMO_WRITE_MESSAGE = 'Demo mode — connect your account to save changes';
 
 // Token management — stored in SecureStore (iOS Keychain / Android Keystore).
 // AsyncStorage is plaintext on disk, so the auth token no longer lives there.
@@ -20,6 +33,17 @@ export const setToken = async (token) => {
 export const getToken = async () => {
   if (!authToken) {
     authToken = await SecureStore.getItemAsync('authToken', SECURE_OPTS);
+    // Upgrade migration: releases before the named `linkloop` service used
+    // Expo SecureStore's default Keychain/Keystore service. Read that value
+    // once and copy it forward so installing an app update never looks like
+    // a logout.
+    if (!authToken) {
+      const previousSecureToken = await SecureStore.getItemAsync('authToken').catch(() => null);
+      if (previousSecureToken) {
+        authToken = previousSecureToken;
+        await SecureStore.setItemAsync('authToken', previousSecureToken, SECURE_OPTS);
+      }
+    }
     // One-time migration: older versions kept the token in AsyncStorage
     if (!authToken) {
       const legacy = await AsyncStorage.getItem('authToken');
@@ -33,21 +57,55 @@ export const getToken = async () => {
   return authToken;
 };
 
-export const clearToken = async () => {
+export const clearToken = async (propagateToWatch = false) => {
   authToken = null;
+  // Watch sign-out propagation fires ONLY on a genuine user-initiated
+  // sign-out (authAPI.logout, account deletion). A 401 somewhere in the
+  // app must never reach the Watch: upstream services answer 401 for
+  // their own dead sessions (e.g. POST /dexcom/sync returns 401 'Dexcom
+  // session expired. Please reconnect.'), and treating those as account
+  // sign-outs wiped the Watch's token almost daily, stranding it on the
+  // pairing screen (2026-12-05 watch-persistence fix).
+  if (propagateToWatch) {
+    try {
+      NativeModules.LinkLoopWidgetBridge?.clearWatch?.()?.catch?.(() => {});
+    } catch {
+      // Non-critical.
+    }
+  }
   await SecureStore.deleteItemAsync('authToken', SECURE_OPTS).catch(() => {});
   await AsyncStorage.multiRemove(['authToken', 'cachedUser']);
 };
 
-// Cached user — avoids a network round-trip on every cold start
+// Cached user — avoids a network round-trip on every cold start.
+// B13 (profile cache diet): the avatar is a base64 data URI and can be
+// hundreds of KB — never persist it in AsyncStorage. A remote http(s)
+// avatar URL is cheap and is kept. Readers tolerate a missing avatar:
+// ProfileScreen falls back to the initial-letter avatar, and the fresh
+// profile fetched by AuthContext's background verify restores the photo
+// seconds after launch.
 export const setCachedUser = async (user) => {
-  await AsyncStorage.setItem('cachedUser', JSON.stringify(user));
+  if (!user) {
+    await AsyncStorage.removeItem('cachedUser');
+    return;
+  }
+  const light = { ...user };
+  if (typeof light.avatar === 'string' && !/^https?:\/\//i.test(light.avatar)) {
+    delete light.avatar;
+  }
+  await AsyncStorage.setItem('cachedUser', JSON.stringify(light));
 };
 
 export const getCachedUser = async () => {
   try {
     const raw = await AsyncStorage.getItem('cachedUser');
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    // Strip a legacy inline avatar left by older builds, just in case.
+    if (parsed && typeof parsed.avatar === 'string' && parsed.avatar.startsWith('data:')) {
+      delete parsed.avatar;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -55,11 +113,19 @@ export const getCachedUser = async () => {
 
 // Wake-up ping — call this as early as possible (e.g. when LoginScreen mounts)
 // so the Render dyno is already warm by the time the user taps "Sign In".
+// Returns true when the server answered at all (reachable), false when the
+// request itself failed — HomeScreen uses that to tell "stale but reachable"
+// apart from "server unreachable" (B4). Best-effort: never throws.
 export const pingServer = async () => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
   try {
-    await fetch(`${API_URL}/health`, { method: 'GET' });
+    await fetch(`${API_URL}/health`, { method: 'GET', signal: controller.signal });
+    return true;
   } catch {
-    // Silently ignore — this is a best-effort warm-up
+    return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -67,36 +133,114 @@ export const pingServer = async () => {
 let _onAuthExpired = null;
 export const setOnAuthExpired = (callback) => { _onAuthExpired = callback; };
 
-// API request helper
-const apiRequest = async (endpoint, options = {}) => {
-  const token = await getToken();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// API request helper.
+// B6 resilience: 30s AbortController timeout per attempt (generous for
+// Render cold starts), plus ONE automatic retry with a short backoff on
+// network-level failures only — GET requests only, never on HTTP error
+// statuses. Callers that pass their own AbortSignal (Ask Loop's 25s
+// timeout) keep full control: their signal is used as-is and their
+// requests are not retried here.
+const apiRequest = async (endpoint, options = {}) => {
+  // ── Demo mode (B2): canned reads, blocked writes, no network ──
+  if (_demoMode) {
+    const demo = resolveDemoRequest(endpoint, options);
+    if (demo.handled) {
+      if (demo.blocked) {
+        // Push-token sync is background noise — block it silently so
+        // entering demo doesn't pop a toast.
+        if (!endpoint.startsWith('/users/push-token') && _demoWriteHandler) {
+          _demoWriteHandler();
+        }
+        throw new Error(DEMO_WRITE_MESSAGE);
+      }
+      return demo.data;
+    }
+    // Unfaked GET: never fall through to the real network (there is no
+    // demo account — a real call would 401 and log the session out).
+    // A benign miss lets the screen render its normal empty state.
+    const miss = new Error('This screen is not part of the demo yet');
+    miss.isDemoMiss = true;
+    throw miss;
+  }
+
+  const method = (options.method || 'GET').toUpperCase();
+  const callerSignal = options.signal || null;
+  const maxAttempts = method === 'GET' && !callerSignal ? 2 : 1;
+
+  const token = await getToken();
   const headers = {
     'Content-Type': 'application/json',
     ...options.headers,
   };
-
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    // JWT expired or invalid — clear local auth and force re-login
-    if (response.status === 401 && !endpoint.startsWith('/auth/')) {
-      await clearToken();
-      if (_onAuthExpired) _onAuthExpired();
+  let lastNetworkError = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = callerSignal ? null : new AbortController();
+    const timeoutId = controller
+      ? setTimeout(() => controller.abort(), 30000)
+      : null;
+    let response;
+    try {
+      response = await fetch(`${API_URL}${endpoint}`, {
+        ...options,
+        headers,
+        signal: callerSignal || controller.signal,
+      });
+    } catch (networkError) {
+      // Network-level failure (offline, DNS, or our own timeout abort).
+      if (timeoutId) clearTimeout(timeoutId);
+      const timedOut = controller && controller.signal.aborted;
+      lastNetworkError = timedOut
+        ? new Error('Request timed out — the server may be waking up. Please try again.')
+        : networkError;
+      if (attempt < maxAttempts) {
+        await sleep(900);
+        continue;
+      }
+      throw lastNetworkError;
     }
-    throw new Error(data.message || 'API request failed');
+    if (timeoutId) clearTimeout(timeoutId);
+
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+
+    if (!response.ok) {
+      // Only the account-auth middleware's own verdicts mean OUR token is
+      // dead (middleware/auth.js: 'Token is not valid', 'No token,
+      // authorization denied', 'Invalid token format'). Any other 401 is
+      // an upstream session talking (Dexcom, Nightscout) — surface it to
+      // the caller, never log the user out over it, and never let it
+      // propagate to the Watch.
+      const ACCOUNT_AUTH_MESSAGES = [
+        'Token is not valid',
+        'No token, authorization denied',
+        'Invalid token format',
+      ];
+      if (
+        response.status === 401 &&
+        !endpoint.startsWith('/auth/') &&
+        ACCOUNT_AUTH_MESSAGES.includes(data.message)
+      ) {
+        await clearToken();
+        if (_onAuthExpired) _onAuthExpired();
+      }
+      throw new Error(data.message || 'API request failed');
+    }
+
+    return data;
   }
 
-  return data;
+  // Unreachable in practice (the loop returns or throws), kept for clarity.
+  throw lastNetworkError || new Error('API request failed');
 };
 
 // ============ AUTH API ============
@@ -148,7 +292,23 @@ export const authAPI = {
   },
 
   logout: async () => {
-    await clearToken();
+    // The one genuine user-initiated sign-out: the Watch signs out too.
+    await clearToken(true);
+  },
+
+  // Sign out everywhere: the server bumps authTokenVersion, revoking ALL
+  // tokens (every phone/tablet, plus watch tokens). The caller still runs
+  // the local logout afterwards — this device's token is revoked too.
+  // Demo mode: no server account exists and apiRequest blocks every
+  // write, so this is a no-op success that never hits the network (and
+  // never pops the demo write-blocked toast).
+  logoutAll: async () => {
+    if (_demoMode) {
+      return { success: true };
+    }
+    return apiRequest('/auth/logout-all', {
+      method: 'POST',
+    });
   },
 
   forgotPassword: async (identifier) => {
@@ -175,6 +335,19 @@ export const authAPI = {
   // Generate a 6-digit code for Watch pairing
   generateWatchPairCode: async () => {
     return apiRequest('/auth/watch-pair', { method: 'POST' });
+  },
+};
+
+// ============ WATCH API ============
+
+export const watchAPI = {
+  // Exchange the account JWT for a short-lived, scoped watch token
+  // (24h, glucose-read + alert-ack only, bound to the viewed patient).
+  // The native WatchSessionManager performs the same exchange when it
+  // pushes context to the Watch and sends ONLY the scoped token; this
+  // JS entry point warms/validates that path from the pairing screen.
+  exchangeToken: async () => {
+    return apiRequest('/watch/exchange-token', { method: 'POST' });
   },
 };
 
@@ -268,6 +441,55 @@ export const glucoseAPI = {
   },
 };
 
+// ============ PUMP API ============
+// Shared pump status (Kc, 2026-11-28): the warrior's app publishes its
+// latest pump snapshot so every Care Circle member sees the pump on the
+// warrior's page, not just the warrior herself. Status values only —
+// battery, reservoir, IOB, Control-IQ, last upload. Never credentials.
+
+export const pumpAPI = {
+  // Read the shared snapshot for the warrior being viewed (or oneself).
+  getStatus: async (viewAs) => {
+    return apiRequest(
+      `/pump/status${viewAs ? `?viewAs=${encodeURIComponent(viewAs)}` : ''}`
+    );
+  },
+
+  // Publish a snapshot in the same shape pumpService produces locally.
+  publishStatus: async (snapshot) => {
+    return apiRequest('/pump/status', {
+      method: 'PUT',
+      body: JSON.stringify({
+        pumpModel: snapshot.pumpModel || null,
+        source: snapshot.source || null,
+        batteryPercent: snapshot.batteryPercent ?? null,
+        reservoirUnits: snapshot.reservoirUnits ?? null,
+        basalRate: snapshot.basalRate || null,
+        iob: snapshot.iob || null,
+        controlIQ: snapshot.controlIQ || null,
+        lastUploadAt: snapshot.lastUploadAt || null,
+        bolusEvents: (snapshot.bolusEvents || []).slice(-512).map(({ timestamp, units, type, eventId }) => ({ timestamp, units, type, eventId })),
+      }),
+    });
+  },
+
+  // Server-side Tandem sync (2026-12-08): the server keeps the shared
+  // snapshot current every few minutes with the phone closed. The
+  // password is encrypted at rest on the server and sent only to Tandem.
+  saveTandemCredentials: async (email, password, pumpModelKey) => {
+    return apiRequest('/pump/tandem', {
+      method: 'PUT',
+      body: JSON.stringify({ email, password, pumpModelKey }),
+    });
+  },
+  clearTandemCredentials: async () => {
+    return apiRequest('/pump/tandem', { method: 'DELETE' });
+  },
+  getTandemState: async () => {
+    return apiRequest('/pump/tandem');
+  },
+};
+
 // ============ CARE CIRCLE API ============
 
 export const circleAPI = {
@@ -334,15 +556,6 @@ export const circleAPI = {
 export const insightsAPI = {
   getInsights: async (hours = 72) => {
     return apiRequest(`/insights?hours=${hours}`);
-  },
-  getAISummary: async (hours = 72) => {
-    return apiRequest(`/insights/ai-summary?hours=${hours}`);
-  },
-  getAITrends: async (hours = 72) => {
-    return apiRequest(`/insights/ai-trends?hours=${hours}`);
-  },
-  getDailyMotivation: async () => {
-    return apiRequest('/insights/daily-motivation');
   },
   askLoop: async (question) => {
     // AI calls can take longer — use a 25s timeout
@@ -422,10 +635,17 @@ export const chatAPI = {
     return apiRequest(`/chat/group/messages${query}`);
   },
 
-  sendGroupMessage: async (text) => {
+  sendGroupMessage: async (text, hubType = 'update') => {
     return apiRequest('/chat/group/messages', {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, hubType }),
+    });
+  },
+
+  reactToGroupMessage: async (messageId, emoji) => {
+    return apiRequest(`/chat/group/messages/${messageId}/react`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
     });
   },
 
@@ -566,10 +786,10 @@ export const nightscoutAPI = {
     return apiRequest('/nightscout/status');
   },
 
-  connect: async (url, apiSecret = null) => {
+  connect: async (url, apiSecret = null, allowInsecureHttp = false) => {
     return apiRequest('/nightscout/connect', {
       method: 'POST',
-      body: JSON.stringify({ url, apiSecret }),
+      body: JSON.stringify({ url, apiSecret, allowInsecureHttp }),
     });
   },
 
@@ -627,12 +847,9 @@ export const usersAPI = {
       body: JSON.stringify({ pushToken: token, timezone }),
     });
   },
-  updateProfile: async (data) => {
-    return apiRequest('/users/me', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
+  // NOTE (B11 cleanup): usersAPI.updateProfile was a dead duplicate of
+  // userAPI.updateProfile (zero callers) and has been removed. Use
+  // userAPI.updateProfile — it also keeps the cached user in sync.
   savePushPreferences: async (prefs) => {
     return apiRequest('/users/me', {
       method: 'PUT',
@@ -693,5 +910,22 @@ export const challengesAPI = {
   },
   cancel: async (id) => {
     return apiRequest(`/challenges/${id}`, { method: 'DELETE' });
+  },
+};
+
+// ============ GLIMMER API ============
+
+export const glimmerAPI = {
+  getDigest: async (warriorId) => {
+    return apiRequest(`/glimmer/digest?warriorId=${encodeURIComponent(warriorId)}`);
+  },
+  getSettings: async (warriorId) => {
+    return apiRequest(`/glimmer/settings?warriorId=${encodeURIComponent(warriorId)}`);
+  },
+  updateSettings: async (warriorId, updates) => {
+    return apiRequest('/glimmer/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ warriorId, ...updates }),
+    });
   },
 };

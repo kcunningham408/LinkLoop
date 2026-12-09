@@ -1,9 +1,9 @@
 import SwiftUI
 
 extension Color {
-    // LinkLoop brand blue (#4A90D9)
-    static let linkLoopBlue = Color(red: 0.29, green: 0.565, blue: 0.851)
-    static let linkLoopDarkBlue = Color(red: 0.2, green: 0.4, blue: 0.7)
+    // LinkLoop forest accent (#BFE28E soft lime) and deep pill green (#34462B)
+    static let linkLoopBlue = Color(red: 0.749, green: 0.886, blue: 0.557)
+    static let linkLoopDarkBlue = Color(red: 0.204, green: 0.275, blue: 0.169)
 
     // Glucose colors
     static let glucoseLow = Color.red

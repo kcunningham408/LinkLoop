@@ -32,3 +32,23 @@ builds/
 attachments/
 debug_*.js
 force_*.js
+
+# Added 2026-10-18 (LinkLoop audit): credential files must never be committed.
+# The app-level .gitignore already covers *.jks, *.p8, *.p12, *.key and .env;
+# these entries close the remaining gaps.
+credentials.json
+credentials/
+*.pem
+*.keystore
+google-services.json
+GoogleService-Info.plist
+serviceAccountKey.json
+LinkLoopLiteApp/ios/Pods/
+LinkLoopLiteApp/ios/build/
+LinkLoopLiteApp/android/build/
+LinkLoopLiteApp/android/app/build/
+*.log
+
+# Editor/agent backup copies
+*.bak-*
+*.bak

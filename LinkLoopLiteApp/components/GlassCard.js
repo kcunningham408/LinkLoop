@@ -1,102 +1,71 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { StyleSheet, View } from 'react-native';
+import { RADIUS } from '../config/brand';
+import { getActivePalette, themed } from '../config/themeMap';
+
+// Layout keys belong to the floating shell; everything else styles the card face.
+const SHELL_KEYS = /^(margin|flex|alignSelf|position|top|left|right|bottom|width|zIndex)/;
+
 /**
- * GlassCard — Glassmorphism card with subtle blur, gradient border, bloom glow.
- *
- * Usage:
- *   <GlassCard accent="#4A90D9">
- *     <Text>Content</Text>
- *   </GlassCard>
- *
- *   <GlassCard accent="#FF6B6B" glow>
- *     <Text>Glowing card</Text>
- *   </GlassCard>
+ * A floating card: ambient shadow, contact shadow, a light top sheen and a
+ * hairline edge. Two nested shadow layers are what make it read as lifted.
  */
-
-import { BlurView } from 'expo-blur';
-import { Platform, StyleSheet, View } from 'react-native';
-
 export default function GlassCard({
   children,
-  accent = '#4A90D9',
+  accent = '#5EA8E8',
   glow = false,
   style,
-  intensity = 50,
   noPadding = false,
 }) {
-  // Android doesn't support BlurView as well — use a semi-transparent fallback
-  const isIOS = Platform.OS === 'ios';
-
+  const night = getActivePalette()?.mode === 'night';
+  const shade = night ? '#000' : '#2A2112';
+  const flat = StyleSheet.flatten(style) || {};
+  const shell = {};
+  const face = {};
+  for (const k of Object.keys(flat)) (SHELL_KEYS.test(k) ? shell : face)[k] = flat[k];
   return (
     <View
       style={[
-        styles.outerWrap,
-        glow && {
-          shadowColor: accent,
-          shadowOpacity: 0.35,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: 12,
-        },
-        style,
+        styles.shell,
+        { shadowColor: shade, shadowOpacity: night ? 0.5 : 0.15 },
+        shell,
       ]}
     >
-      {/* Bloom glow orb — subtle color wash behind glow cards */}
-      {glow && (
-        <View pointerEvents="none" style={[styles.bloomOrb, { backgroundColor: accent, opacity: 0.08 }]} />
-      )}
-
-      {/* Gradient-ish border via layered borders */}
-      <View style={[styles.borderLayer, { borderColor: accent + '25' }]}>
-        {isIOS ? (
-          <BlurView
-            intensity={intensity}
-            tint="dark"
-            style={[styles.blurInner, !noPadding && styles.padding]}
-          >
-            {children}
-          </BlurView>
-        ) : (
-          <View style={[styles.androidInner, !noPadding && styles.padding]}>
-            {children}
-          </View>
-        )}
+      <View style={[styles.contact, { shadowColor: shade, shadowOpacity: night ? 0.55 : 0.12 }]}>
+        <View style={[styles.card, glow && { borderColor: accent + '66' }, face]}>
+          <LinearGradient
+            colors={night ? ['rgba(255,255,255,0.07)', 'rgba(255,255,255,0)'] : ['rgba(255,255,255,0.9)', 'rgba(255,255,255,0)']}
+            style={styles.sheen}
+            pointerEvents="none"
+          />
+          <View style={!noPadding && styles.padding}>{children}</View>
+        </View>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  outerWrap: {
-    borderRadius: 20,
+const styles = themed(StyleSheet.create({
+  shell: {
     marginBottom: 16,
+    borderRadius: RADIUS.card,
+    backgroundColor: '#1A1D20',
+    shadowOffset: { width: 0, height: 14 },
+    shadowRadius: 24,
+  },
+  contact: {
+    borderRadius: RADIUS.card,
+    backgroundColor: '#1A1D20',
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 5,
+  },
+  card: {
+    backgroundColor: '#1A1D20',
+    borderColor: '#2C3136',
+    borderRadius: RADIUS.card,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    position: 'relative',
   },
-  bloomOrb: {
-    position: 'absolute',
-    top: -20,
-    left: '20%',
-    right: '20%',
-    height: 40,
-    borderRadius: 20,
-    zIndex: 0,
-  },
-  borderLayer: {
-    borderRadius: 20,
-    borderWidth: 1,
-    overflow: 'hidden',
-    zIndex: 1,
-  },
-  blurInner: {
-    borderRadius: 19,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(10, 18, 40, 0.72)',
-  },
-  androidInner: {
-    borderRadius: 19,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(10, 18, 40, 0.88)',
-  },
-  padding: {
-    padding: 20,
-  },
-});
+  sheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '40%' },
+  padding: { padding: 20 },
+}));

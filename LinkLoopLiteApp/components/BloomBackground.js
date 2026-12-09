@@ -13,6 +13,7 @@
 
 import { StyleSheet, View } from 'react-native';
 
+import { getActivePalette, themed } from '../config/themeMap';
 export default function BloomBackground({
   children,
   variant = 'default',    // 'default' | 'hero' | 'login' | 'subtle'
@@ -31,6 +32,8 @@ export default function BloomBackground({
   }[variant] ?? 0.15;
 
   const isOverlay = !children;
+  // The scrim exists to darken a photo; on the ivory canvas it only muddies it.
+  const ivory = getActivePalette()?.mode === 'ivory';
 
   return (
     <View
@@ -40,7 +43,7 @@ export default function BloomBackground({
       {/* ── Dark scrim for text readability ── */}
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(20,20,34,${scrimOpacity})` }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: ivory ? 'transparent' : `rgba(10,14,11,${scrimOpacity})` }]}
       />
 
       {children && <View style={[styles.content, contentStyle]}>{children}</View>}
@@ -48,7 +51,7 @@ export default function BloomBackground({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -57,4 +60,4 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 1,
   },
-});
+}));

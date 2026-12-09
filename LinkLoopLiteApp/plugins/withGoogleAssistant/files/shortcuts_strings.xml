@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_log_glucose_short">Log glucose</string>
+    <string name="shortcut_log_glucose_long">Log a glucose reading</string>
+    <string name="shortcut_view_glucose_short">Glucose</string>
+    <string name="shortcut_view_glucose_long">View current glucose</string>
+</resources>

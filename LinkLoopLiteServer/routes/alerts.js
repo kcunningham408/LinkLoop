@@ -6,7 +6,7 @@ const CareCircle = require('../models/CareCircle');
 const GlucoseReading = require('../models/GlucoseReading');
 const Message = require('../models/Message');
 const User = require('../models/User');
-const { sendPushToUsersFiltered } = require('../jobs/pushNotifications');
+const { sendPushToUsersFiltered, sendAcknowledgmentPush } = require('../jobs/pushNotifications');
 const { checkGlucoseAlert } = require('../jobs/alertChecker');
 
 const router = express.Router();
@@ -254,10 +254,10 @@ router.post('/:id/acknowledge', auth, async (req, res) => {
     const ackNotifyIds = [...new Set([alert.userId.toString(), ...notifiedMemberIds])].filter(id => id !== userId);
     const ackPushTitle = `✅ Alert Acknowledged`;
     const ackPushBody = `${user?.profileEmoji || ''} ${user?.name || 'Someone'}: "${message.slice(0, 80)}"`.trim();
-    sendPushToUsersFiltered(ackNotifyIds, ackPushTitle, ackPushBody, {
+    sendAcknowledgmentPush(ackNotifyIds, alert.userId.toString(), userId, ackPushTitle, ackPushBody, {
       alertId: alert._id.toString(),
       type: 'acknowledgment',
-    }, 'acknowledgments').catch(err => console.error('[Push] Ack notify error:', err));
+    }).catch(err => console.error('[Push] Ack notify error:', err));
 
     // Guardian badges — only for circle members responding to someone else's alert
     let newAchievements = [];
@@ -266,7 +266,7 @@ router.post('/:id/acknowledge', auth, async (req, res) => {
     }
 
     res.json({
-      message: 'Alert acknowledged — everyone has been notified',
+      message: 'Alert acknowledged',
       alert,
       acknowledgedBy: {
         name: user?.name,

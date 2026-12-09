@@ -1,7 +1,23 @@
 const { Expo } = require('expo-server-sdk');
+const { randomUUID } = require('crypto');
 const User = require('../models/User');
+const AcknowledgmentPushWindow = require('../models/AcknowledgmentPushWindow');
 
 const expo = new Expo();
+const ACKNOWLEDGMENT_WINDOW_MS = 15 * 60 * 1000;
+
+async function findEligibleUsers(userIds, category) {
+  const query = {
+    _id: { $in: userIds },
+    pushToken: { $ne: null, $exists: true }
+  };
+  if (category) {
+    query[`pushPreferences.${category}`] = category === 'pumpBoluses' ? true : { $ne: false };
+    if (category === 'pumpBoluses') query['settings.quietMode'] = { $ne: true };
+  }
+  const users = await User.find(query).select('pushToken name');
+  return users.filter(user => Expo.isExpoPushToken(user.pushToken));
+}
 
 /**
  * Send push notifications to a list of user IDs.
@@ -50,22 +66,8 @@ async function sendPushToUsersFiltered(userIds, title, body, data = {}, category
   if (!userIds || userIds.length === 0) return;
 
   try {
-    const query = {
-      _id: { $in: userIds },
-      pushToken: { $ne: null, $exists: true }
-    };
-
-    // If a category is provided, only send to users who have that preference ON
-    if (category) {
-      query[`pushPreferences.${category}`] = category === 'pumpBoluses' ? true : { $ne: false };
-      if (category === 'pumpBoluses') query['settings.quietMode'] = { $ne: true };
-    }
-
-    const users = await User.find(query).select('pushToken name');
-
-    const tokens = users
-      .map(u => u.pushToken)
-      .filter(t => Expo.isExpoPushToken(t));
+    const users = await findEligibleUsers(userIds, category);
+    const tokens = users.map(u => u.pushToken);
 
     if (tokens.length === 0) {
       console.log(`[Push] No valid tokens for category "${category}" among ${userIds.length} users`);
@@ -79,6 +81,46 @@ async function sendPushToUsersFiltered(userIds, title, body, data = {}, category
   }
 }
 
+async function sendAcknowledgmentPush(userIds, ownerId, acknowledgerId, title, body, data) {
+  if (!userIds || userIds.length === 0) return;
+  const users = await findEligibleUsers(userIds, 'acknowledgments');
+  const now = Date.now();
+  const claims = await Promise.all(users.map(async user => {
+    const key = `${ownerId}:${acknowledgerId}:${user._id}`;
+    const claimId = randomUUID();
+    try {
+      // An unexpired window causes the upsert to collide on _id; this also
+      // serializes concurrent acknowledgments across server instances.
+      await AcknowledgmentPushWindow.updateOne(
+        { _id: key, expiresAt: { $lte: new Date(now) } },
+        { $set: { claimId, expiresAt: new Date(now + ACKNOWLEDGMENT_WINDOW_MS) } },
+        { upsert: true }
+      );
+      return { user, key, claimId };
+    } catch (err) {
+      if (err.code === 11000) return null;
+      console.error('[Push] Acknowledgment throttle failed; sending notification:', err);
+      return { user, key, claimId: null };
+    }
+  }));
+  const allowed = claims.filter(Boolean);
+  if (allowed.length === 0) return;
+
+  let acceptedTokens = new Set();
+  try {
+    acceptedTokens = await sendPushToTokens(allowed.map(claim => claim.user.pushToken), title, body, data);
+  } finally {
+    await Promise.all(allowed.filter(claim => claim.claimId && !acceptedTokens.has(claim.user.pushToken))
+      .map(async claim => {
+        try {
+          await AcknowledgmentPushWindow.deleteOne({ _id: claim.key, claimId: claim.claimId });
+        } catch (err) {
+          console.error('[Push] Failed to release acknowledgment throttle:', err);
+        }
+      }));
+  }
+}
+
 /**
  * Send push notifications directly to a list of Expo push tokens.
  *
@@ -88,12 +130,13 @@ async function sendPushToUsersFiltered(userIds, title, body, data = {}, category
  * @param {object}   data    - Extra data payload
  */
 async function sendPushToTokens(tokens, title, body, data = {}) {
-  if (!tokens || tokens.length === 0) return;
+  const acceptedTokens = new Set();
+  if (!tokens || tokens.length === 0) return acceptedTokens;
 
   const validTokens = tokens.filter(t => Expo.isExpoPushToken(t));
   if (validTokens.length === 0) {
     console.log('[Push] No valid Expo push tokens in list');
-    return;
+    return acceptedTokens;
   }
 
   const messages = validTokens.map(token => ({
@@ -122,14 +165,16 @@ async function sendPushToTokens(tokens, title, body, data = {}) {
           if (ticket.details?.error === 'DeviceNotRegistered' && token) {
             queueStaleTokenCleanup(token);
           }
-        } else if (ticket.id && token) {
-          queueReceiptCheck(ticket.id, token);
+        } else if (ticket.status === 'ok' && token) {
+          acceptedTokens.add(token);
+          if (ticket.id) queueReceiptCheck(ticket.id, token);
         }
       });
     } catch (err) {
       console.error('[Push] Chunk send error:', err);
     }
   }
+  return acceptedTokens;
 }
 
 // ── Push receipts + stale-token cleanup (audit P2-12) ───────────────
@@ -232,4 +277,4 @@ async function checkPushReceipts() {
   return { checked, deviceNotRegistered: notRegistered };
 }
 
-module.exports = { sendPushToUsers, sendPushToUsersFiltered, sendPushToTokens, checkPushReceipts };
+module.exports = { sendPushToUsers, sendPushToUsersFiltered, sendAcknowledgmentPush, sendPushToTokens, checkPushReceipts };

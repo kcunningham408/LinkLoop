@@ -107,7 +107,9 @@ router.put('/me', auth, async (req, res) => {
       }
       if (settings.highThreshold !== undefined) {
         const value = Number(settings.highThreshold);
-        if (!Number.isFinite(value) || value < 120 || value > 400) return res.status(400).json({ message: 'High threshold must be between 120 and 400 mg/dL' });
+        // 300 is already deep in level-2 hyperglycemia; anything above it
+        // silently switches high alerts off, which is never what a user means.
+        if (!Number.isFinite(value) || value < 120 || value > 300) return res.status(400).json({ message: 'High threshold must be between 120 and 300 mg/dL' });
         next.highThreshold = value;
       }
       if (settings.highAlertDelay !== undefined) {

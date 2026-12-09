@@ -3,6 +3,7 @@ const auth = require('../middleware/auth');
 const GlucoseReading = require('../models/GlucoseReading');
 const CareCircle = require('../models/CareCircle');
 const User = require('../models/User');
+const { TARGET_RANGE } = require('../config/targetRange');
 const { sendGlucosePushNotification } = require('../services/notificationService');
 const { sendComplicationUpdate } = require('../services/complicationPush');
 const { boundedInteger } = require('../utils/validation');
@@ -141,10 +142,10 @@ router.get('/stats', auth, denyWatchScope, async (req, res) => {
 
     const values = dedupedReadings.map(r => r.value);
     const average = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-    const inRange = values.filter(v => v >= 70 && v <= 180).length;
+    const inRange = values.filter(v => v >= TARGET_RANGE.low && v <= TARGET_RANGE.high).length;
     const timeInRange = Math.round((inRange / values.length) * 100);
-    const highCount = values.filter(v => v > 180).length;
-    const lowCount = values.filter(v => v < 70).length;
+    const highCount = values.filter(v => v > TARGET_RANGE.high).length;
+    const lowCount = values.filter(v => v < TARGET_RANGE.low).length;
 
     res.json({
       count: dedupedReadings.length,
@@ -351,20 +352,27 @@ router.get('/member-view/:ownerId', auth, requireWatchPatientMatch, async (req, 
       return true;
     });
 
-    // Compute stats inline
+    // Get the warrior's actual name + activity info + HER range. A member's
+    // own alert thresholds are not the warrior's; stats and zone colors on
+    // the member's screens must follow the person whose glucose this is.
+    const owner = await User.findById(ownerId).select('name lastActive dexcom.lastSync dexcomShare.lastSync nightscout.lastSync sensorStatus settings.lowThreshold settings.highThreshold');
+    const ownerThresholds = {
+      low: owner?.settings?.lowThreshold ?? 70,
+      high: owner?.settings?.highThreshold ?? 180,
+    };
+
+    // Stats follow the standard 70–180 target (config/targetRange.js); the
+    // warrior's alert thresholds are returned separately for zone colors.
     const values = dedupedReadings.map(r => r.value);
     const stats = values.length === 0 ? null : {
       count: values.length,
       average: Math.round(values.reduce((a, b) => a + b, 0) / values.length),
-      timeInRange: Math.round((values.filter(v => v >= 70 && v <= 180).length / values.length) * 100),
-      high: values.filter(v => v > 180).length,
-      low: values.filter(v => v < 70).length,
+      timeInRange: Math.round((values.filter(v => v >= TARGET_RANGE.low && v <= TARGET_RANGE.high).length / values.length) * 100),
+      high: values.filter(v => v > TARGET_RANGE.high).length,
+      low: values.filter(v => v < TARGET_RANGE.low).length,
       min: Math.min(...values),
       max: Math.max(...values),
     };
-
-    // Get the warrior's actual name + activity info
-    const owner = await User.findById(ownerId).select('name lastActive dexcom.lastSync dexcomShare.lastSync nightscout.lastSync sensorStatus');
 
     // Pick the most recent sync across all CGM sources
     const syncDates = [owner?.dexcom?.lastSync, owner?.dexcomShare?.lastSync, owner?.nightscout?.lastSync].filter(Boolean);
@@ -380,6 +388,7 @@ router.get('/member-view/:ownerId', auth, requireWatchPatientMatch, async (req, 
       latest: dedupedReadings[0] || null,
       stats,
       ownerName: owner?.name || 'Warrior',
+      ownerThresholds,
       lastActive: owner?.lastActive || null,
       lastCGMSync,
       sensorStatus,

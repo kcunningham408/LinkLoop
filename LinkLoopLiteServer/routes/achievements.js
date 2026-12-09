@@ -4,6 +4,7 @@ const Achievement = require('../models/Achievement');
 const GlucoseReading = require('../models/GlucoseReading');
 const MoodEntry = require('../models/MoodEntry');
 const User = require('../models/User');
+const { TARGET_RANGE } = require('../config/targetRange');
 
 const router = express.Router();
 
@@ -117,8 +118,9 @@ router.post('/check', auth, async (req, res) => {
       require('../models/CareCircle').countDocuments({ ownerId: userId }),
     ]);
 
-    const low = user?.settings?.lowThreshold || 70;
-    const high = user?.settings?.highThreshold || 180;
+    // Badges for time in range follow the standard 70–180 target, not the
+    // user's alert thresholds (config/targetRange.js).
+    const { low, high } = TARGET_RANGE;
 
     const newlyUnlocked = [];
 

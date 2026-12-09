@@ -13,6 +13,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 
 const { startDexcomSyncJob } = require('./jobs/dexcomSync');
 const { startNightscoutSyncJob } = require('./jobs/nightscoutSync');
+const { startTandemSyncJob } = require('./jobs/tandemSync');
 const { startDailyJobs } = require('./jobs/dailyJobs');
 const { startAlertJobs } = require('./jobs/alertChecker');
 const { startGlimmerDigestJob } = require('./jobs/glimmerDigestJob');
@@ -64,8 +65,18 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/linkloop'
     } catch (e) {
       // Index may not exist or already dropped — that's fine
     }
+    // Thresholds saved before the 300 mg/dL cap (2026-12-08) painted 302
+    // green on the Home hero; bring them inside the valid range once.
+    try {
+      const User = require('./models/User');
+      const r = await User.updateMany({ 'settings.highThreshold': { $gt: 300 } }, { $set: { 'settings.highThreshold': 300 } });
+      if (r.modifiedCount) console.log(`Clamped ${r.modifiedCount} high threshold(s) to 300 mg/dL`);
+    } catch (e) {
+      console.error('Threshold clamp skipped:', e.message);
+    }
     startDexcomSyncJob();
     startNightscoutSyncJob();
+    startTandemSyncJob();
     startDailyJobs();
     // Escalation ladder + no-data watchdog (jobs/alertChecker.js). This call
     // was missing, so urgent-alert escalation and no-data alerts never ran.

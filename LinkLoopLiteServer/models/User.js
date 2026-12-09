@@ -146,6 +146,23 @@ const userSchema = new mongoose.Schema({
     // Default false: https is required unless the user opts in at connect.
     allowInsecureHttp: { type: Boolean, default: false }
   },
+  // Tandem Source (t:connect) — server-side pump sync (2026-12-08, Kc:
+  // pump data must stay current for the warrior, the Circle and the
+  // watch even when the phone app is closed). The password is stored
+  // through credentialVault (AES-256-GCM), exactly like dexcomShare, and
+  // is sent only to Tandem's login endpoint. Read-only status sync; the
+  // server can never command the pump.
+  tandem: {
+    email: { type: String, default: null },
+    passwordEncrypted: { type: String, default: null, select: false },
+    pumpModelKey: { type: String, default: null },  // tandem-mobi | tandem-tslim
+    connected: { type: Boolean, default: false },
+    connectedAt: { type: Date, default: null },
+    lastSync: { type: Date, default: null },
+    lastError: { type: String, default: null },     // invalid_credentials | no_pump_data | network | null
+    failureCount: { type: Number, default: 0 },
+    nextRetryAt: { type: Date, default: null }
+  },
   // Expo push token for native push notifications
   pushToken: {
     type: String,

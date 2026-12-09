@@ -234,7 +234,7 @@ router.post('/forgot-password', resetLimiter, async (req, res) => {
     }
 
     // Generate 6-digit code
-    const resetCode = crypto.randomInt(100000, 999999).toString();
+    const resetCode = crypto.randomInt(100000, 1000000).toString();
     user.resetToken = hashOneTimeCode('password-reset', resetCode);
     user.resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
     user.resetAttempts = 0;

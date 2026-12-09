@@ -25,6 +25,7 @@
  */
 
 const fs = require('fs');
+const { TARGET_RANGE } = require('../config/targetRange');
 const path = require('path');
 const Groq = require('groq-sdk');
 const { GROQ_MODEL, aiTokens } = require('../config/ai');
@@ -260,8 +261,9 @@ function summarizeReadings(readings, low, high, tz) {
  */
 async function computeOvernightStats(warrior, now = new Date()) {
   const tz = warrior.timezone || DEFAULT_TIMEZONE;
-  const low = warrior.settings?.lowThreshold || 70;
-  const high = warrior.settings?.highThreshold || 180;
+  // Overnight time in range is reported against the standard 70–180
+  // target (config/targetRange.js), not the warrior's alert thresholds.
+  const { low, high } = TARGET_RANGE;
   const localDate = localDateString(now, tz);
   const { windowStart, windowEnd } = overnightWindowForLocalDate(localDate, tz);
 

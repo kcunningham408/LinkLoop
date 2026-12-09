@@ -3,6 +3,7 @@ const auth = require('../middleware/auth');
 const GlucoseReading = require('../models/GlucoseReading');
 const MoodEntry = require('../models/MoodEntry');
 const User = require('../models/User');
+const { TARGET_RANGE } = require('../config/targetRange');
 const CareCircle = require('../models/CareCircle');
 const Alert = require('../models/Alert');
 const Challenge = require('../models/Challenge');
@@ -94,8 +95,8 @@ function getLocalDayOfWeek(timestamp, tz) {
 // ============================================================
 
 function analyzeGlucosePatterns(readings, settings, tz = 'America/New_York') {
-  const low = settings?.lowThreshold || 70;
-  const high = settings?.highThreshold || 180;
+  const low = TARGET_RANGE.low;
+  const high = TARGET_RANGE.high;
   const insights = [];
 
   if (readings.length === 0) {
@@ -134,7 +135,7 @@ function analyzeGlucosePatterns(readings, settings, tz = 'America/New_York') {
       type: 'success',
       icon: '🎯',
       title: 'Excellent Time in Range',
-      summary: `${tir}% of your readings are in range (${low}-${high} mg/dL). You're meeting the recommended >70% target!`,
+      summary: `${tir}% of your readings are in the 70–180 mg/dL target range. You're meeting the recommended >70% goal.`,
       detail: `Average: ${avg} mg/dL • Estimated GMI: ${gmi}%`,
       priority: 10
     });
@@ -361,7 +362,7 @@ router.get('/', auth, async (req, res) => {
       average: Math.round(values.reduce((a, b) => a + b, 0) / values.length),
       min: Math.min(...values),
       max: Math.max(...values),
-      timeInRange: Math.round((values.filter(v => v >= (user?.settings?.lowThreshold || 70) && v <= (user?.settings?.highThreshold || 180)).length / values.length) * 100)
+      timeInRange: Math.round((values.filter(v => v >= TARGET_RANGE.low && v <= TARGET_RANGE.high).length / values.length) * 100)
     } : null;
 
     res.json({ insights, summary });
@@ -376,8 +377,8 @@ router.get('/', auth, async (req, res) => {
 // ============================================================
 function buildGlucoseStats(readings, user, hours, tz = 'America/New_York') {
   const values = readings.map(r => r.value);
-  const low = user?.settings?.lowThreshold || 70;
-  const high = user?.settings?.highThreshold || 180;
+  const low = TARGET_RANGE.low;
+  const high = TARGET_RANGE.high;
   const avg = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -484,8 +485,8 @@ router.get('/loop-score', auth, async (req, res) => {
       return res.json({ score: null, message: 'Not enough readings today for a Loop Score yet' });
     }
 
-    const low = user?.settings?.lowThreshold || 70;
-    const high = user?.settings?.highThreshold || 180;
+    const low = TARGET_RANGE.low;
+    const high = TARGET_RANGE.high;
     const values = readings.map(r => r.value);
     const avg = values.reduce((a, b) => a + b, 0) / values.length;
 
@@ -1147,8 +1148,8 @@ router.get('/weekly-report', auth, async (req, res) => {
     const userId = dataId;
     const user = await User.findById(userId).select('settings name timezone');
     const tz = user?.timezone || 'America/New_York';
-    const low = user?.settings?.lowThreshold || 70;
-    const high = user?.settings?.highThreshold || 180;
+    const low = TARGET_RANGE.low;
+    const high = TARGET_RANGE.high;
 
     // This week (last 7 days) and previous week
     const now = new Date();
@@ -1400,8 +1401,8 @@ router.get('/glucose-story', auth, async (req, res) => {
     const userId = dataId;
     const user = await User.findById(userId).select('settings name timezone');
     const tz = user?.timezone || 'America/New_York';
-    const low = user?.settings?.lowThreshold || 70;
-    const high = user?.settings?.highThreshold || 180;
+    const low = TARGET_RANGE.low;
+    const high = TARGET_RANGE.high;
 
     const since24h = new Date();
     since24h.setHours(since24h.getHours() - 24);

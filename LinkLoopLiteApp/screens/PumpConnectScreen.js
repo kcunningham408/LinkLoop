@@ -197,7 +197,7 @@ export default function PumpConnectScreen({ navigation }) {
               <Text style={styles.switchLabel}>Stay connected</Text>
               <Text style={styles.switchHint}>Keep pump data flowing to your Circle and watch when this app is closed</Text>
             </View>
-            <Switch value={stayConnected} onValueChange={setStayConnected} trackColor={{ true: ACCENT }} />
+            <Switch value={stayConnected} onValueChange={setStayConnected} trackColor={{ true: T(ACCENT, 'background') }} />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {done ? (
@@ -211,7 +211,7 @@ export default function PumpConnectScreen({ navigation }) {
             </View>
           ) : TANDEM_LIVE_ENABLED ? (
             <TouchableOpacity
-              style={[styles.button, { backgroundColor: ACCENT, opacity: busy ? 0.6 : 1 }]}
+              style={[styles.button, { backgroundColor: T(ACCENT, 'background'), opacity: busy ? 0.6 : 1 }]}
               onPress={onSubmit}
               disabled={busy}
             >

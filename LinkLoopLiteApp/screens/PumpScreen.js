@@ -45,7 +45,7 @@ import { displayGlucose, glucoseUnitFor, UNIT_LABELS } from '../config/units';
 import { useAuth } from '../context/AuthContext';
 import { useViewing } from '../context/ViewingContext';
 import usePolling from '../hooks/usePolling';
-import { glucoseAPI, isDemoMode } from '../services/api';
+import { glucoseAPI, isDemoMode, pumpAPI } from '../services/api';
 import { getGlucoseCache, latestFromReadings, setGlucoseCache } from '../services/glucoseCache';
 import { TANDEM_LIVE_ENABLED } from '../services/pump/featureFlag';
 import { PUMP_MODELS, pumpModelByKey } from '../services/pump/pumpKeys';
@@ -115,6 +115,8 @@ export default function PumpScreen({ navigation }) {
   const [stats, setStats] = useState(null);
   const [unit, setUnit] = useState(glucoseUnitFor(user));
   const [window24, setWindow24] = useState(computeWindow24);
+  // Server-side Tandem sync state (2026-12-08). null until loaded.
+  const [serverSync, setServerSync] = useState(null);
 
   const load = useCallback(async ({ silent = false, force = false } = {}) => {
     setWindow24(computeWindow24());
@@ -122,6 +124,9 @@ export default function PumpScreen({ navigation }) {
     setSelection(sel);
     setConnection(conn);
     setSessionExpired(!!expired);
+    if (!demo) {
+      pumpAPI.getTandemState().then((res) => setServerSync(res?.tandem || null)).catch(() => {});
+    }
     try {
       const snap = await getPumpSnapshot({ force });
       // Same rule for an empty result as for a thrown one: a silent poll
@@ -223,7 +228,7 @@ export default function PumpScreen({ navigation }) {
       <Text style={styles.stateTitle}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
       {buttonLabel ? (
-        <TouchableOpacity style={[styles.button, { backgroundColor: ACCENT }]} onPress={onPress}>
+        <TouchableOpacity style={[styles.button, { backgroundColor: T(ACCENT, 'background') }]} onPress={onPress}>
           <Text style={styles.buttonText}>{buttonLabel}</Text>
         </TouchableOpacity>
       ) : null}
@@ -354,6 +359,31 @@ export default function PumpScreen({ navigation }) {
           <ActivityIndicator color={ACCENT} style={{ marginTop: 32 }} />
         ) : stateCard ? (
           stateCard
+        ) : null}
+
+        {!demo && serverSync && model.maker === 'tandem' && (connection.connected || serverSync.connected) ? (
+          serverSync.lastError === 'invalid_credentials' ? (
+            renderStateCard(
+              'Server sync stopped',
+              'Tandem rejected the saved password, so pump data stops updating when this app is closed. Sign in again to restore it.',
+              'Sign in again',
+              () => navigation.navigate('PumpConnect')
+            )
+          ) : !serverSync.connected && connection.connected ? (
+            renderStateCard(
+              'Keep pump data flowing',
+              'Right now pump data only updates while this app is open. Sign in once more with Stay connected on and the LinkLoop server keeps it current for you, your Circle and your watch.',
+              'Turn on server sync',
+              () => navigation.navigate('PumpConnect')
+            )
+          ) : serverSync.connected ? (
+            <Text style={styles.syncLine}>
+              {serverSync.lastSync
+                ? `Server sync on · last ${formatAge(serverSync.lastSync, now)}`
+                : 'Server sync on · first sync pending'}
+              {serverSync.lastError ? ` · retrying (${serverSync.lastError.replace(/_/g, ' ')})` : ''}
+            </Text>
+          ) : null
         ) : null}
 
         {showSnapshot ? (
@@ -524,6 +554,7 @@ const styles = themed(StyleSheet.create({
   pumpRowLabel: { fontSize: TYPE.md, color: '#fff' },
   cardTitle: { fontSize: TYPE.md, fontWeight: TYPE.bold, color: '#fff', marginBottom: 8 },
   body: { fontSize: TYPE.sm, color: 'rgba(255,255,255,0.65)', lineHeight: 19 },
+  syncLine: { fontSize: TYPE.xs, color: 'rgba(255,255,255,0.55)', marginBottom: 12, marginLeft: 4 },
   button: { borderRadius: 999, paddingVertical: 12, alignItems: 'center', marginTop: 14 },
   buttonText: { color: '#fff', fontSize: TYPE.md, fontWeight: TYPE.bold },
   stripRow: { flexDirection: 'row', alignItems: 'flex-start' },

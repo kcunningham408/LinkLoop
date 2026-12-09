@@ -14,6 +14,7 @@
 const cron = require('node-cron');
 const User = require('../models/User');
 const { checkGlucoseAlert } = require('./alertChecker');
+const { sendComplicationUpdate } = require('../services/complicationPush');
 const { getProvider } = require('./providers');
 const { track, EVENTS } = require('../services/analytics');
 
@@ -29,6 +30,10 @@ async function syncUser(user) {
       const latest = result.latest;
       checkGlucoseAlert(user._id, latest.value).catch(err =>
         console.error(`[NightscoutSync] Alert check failed for user ${user._id}:`, err.message));
+      // Push fresh value to watch complications (budget-aware), as the
+      // Dexcom paths do; Nightscout users' faces relied on polling alone.
+      sendComplicationUpdate(user._id).catch(err =>
+        console.error(`[NightscoutSync] Complication push failed for user ${user._id}:`, err.message));
     }
   } catch (err) {
     track(EVENTS.SYNC_FAILURE, { provider: 'nightscout' });

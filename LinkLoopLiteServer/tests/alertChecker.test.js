@@ -86,7 +86,7 @@ stubModule('jobs/pushNotifications.js', {
 stubModule('services/complicationPush.js', { sendComplicationUpdate: async () => {} });
 stubPackage('node-cron', { schedule: () => {} });
 
-const { checkGlucoseAlert, escalateAlerts, checkNoDataAlerts } = require('../jobs/alertChecker');
+const { checkGlucoseAlert, escalateAlerts, checkNoDataAlerts, buildAlertFromGlucose } = require('../jobs/alertChecker');
 
 function makeUser(settings = {}) {
   return {
@@ -152,7 +152,8 @@ describe('checkGlucoseAlert — rapid change and prediction', () => {
     }));
     const alert = await checkGlucoseAlert('user-1', 85);
     assert.equal(alert.type, 'predicted_low');
-    assert.match(alert.message, /in ~13 minutes/);
+    assert.equal(alert.title, 'Kiddo: 85, falling');
+    assert.equal(alert.message, '85 mg/dL, falling toward low range.');
   });
   test('a steady rise toward the high threshold is a predicted_high', async () => {
     state.projectionReadings = [190, 196, 202, 208, 214].map((value, i) => ({
@@ -160,7 +161,8 @@ describe('checkGlucoseAlert — rapid change and prediction', () => {
     }));
     const alert = await checkGlucoseAlert('user-1', 230);
     assert.equal(alert.type, 'predicted_high');
-    assert.match(alert.message, /in ~17 minutes/);
+    assert.equal(alert.title, 'Kiddo: 230, rising');
+    assert.equal(alert.message, '230 mg/dL, rising toward high range.');
   });
 });
 
@@ -213,7 +215,7 @@ describe('escalateAlerts — the 10-minute ladder', () => {
   function dueAlert() {
     return {
       _id: 'a-1', userId: 'user-1', userName: 'Kiddo', type: 'urgent_low',
-      message: 'Very low', status: 'active',
+      title: 'Kiddo: 54, urgent low', message: '54 mg/dL, urgent low.', glucoseValue: 54, status: 'active',
       notifiedMembers: [{ userId: 'm-1', userName: 'Mom', notifiedAt: new Date(NOW - 10 * MIN) }],
       escalation: {
         level: 1,
@@ -237,6 +239,9 @@ describe('escalateAlerts — the 10-minute ladder', () => {
     assert.deepEqual(alert.notifiedMembers.map((m) => m.userId), ['m-1', 'm-2']);
     assert.equal(state.pushCalls.length, 1);
     assert.deepEqual(state.pushCalls[0][0], ['m-2']); // only the newly notified
+    assert.equal(state.pushCalls[0][1], 'Kiddo: 54, urgent low');
+    assert.equal(state.pushCalls[0][2], '54 mg/dL, urgent low. Not acknowledged yet.');
+    assert.equal(state.pushCalls[0][3].severity, 'critical'); // delivery strength unchanged
   });
   test('the escalation query only selects active level-1 alerts whose timer elapsed', async () => {
     await escalateAlerts();
@@ -357,5 +362,31 @@ describe('checkGlucoseAlert — recovery sweep retires cleared alerts', () => {
     state.dueAlerts = [predicted];
     await checkGlucoseAlert('user-1', 150);
     assert.equal(predicted.status, 'acknowledged');
+  });
+});
+
+describe('alert copy — small, calm, factual (2026-12-11)', () => {
+  const cases = [
+    ['urgent_low', 54, 'critical', 'Kiddo: 54, urgent low', '54 mg/dL, urgent low.'],
+    ['low', 68, 'urgent', 'Kiddo: 68, low', '68 mg/dL, below range.'],
+    ['high', 260, 'warning', 'Kiddo: 260, high', '260 mg/dL, above range.'],
+    ['urgent_high', 310, 'urgent', 'Kiddo: 310, very high', '310 mg/dL, very high.'],
+    ['rapid_drop', 120, 'urgent', 'Kiddo: 120, falling quickly', '120 mg/dL, falling quickly.'],
+    ['rapid_rise', 160, 'warning', 'Kiddo: 160, rising quickly', '160 mg/dL, rising quickly.'],
+    ['predicted_low', 106, 'urgent', 'Kiddo: 106, falling', '106 mg/dL, falling toward low range.'],
+    ['predicted_high', 230, 'warning', 'Kiddo: 230, rising', '230 mg/dL, rising toward high range.'],
+    ['no_data', null, 'warning', 'Kiddo: no recent reading', 'No reading for over 45 minutes.'],
+  ];
+  for (const [type, value, severity, title, message] of cases) {
+    test(`${type}: calm copy, severity unchanged`, () => {
+      assert.deepEqual(buildAlertFromGlucose(value, 'Kiddo', type), { severity, title, message });
+    });
+  }
+  test('no alert copy carries alarm wording', () => {
+    const banned = /heads up|dropping fast|rising fast|projected|needs attention|needs a check-in|check in with|important|triggered|escalated|🚨|!/i;
+    for (const [type, value] of cases) {
+      const c = buildAlertFromGlucose(value, 'Kiddo', type);
+      assert.doesNotMatch(`${c.title} ${c.message}`, banned, type);
+    }
   });
 });

@@ -45,55 +45,60 @@ const {
 } = require('./alertLogic');
 
 // ── Build alert copy ───────────────────────────────────────────────
+// Small, calm, factual (Kc, 2026-12-11): name, number, state/trend.
+// No sirens, "heads up", "dropping fast", check-in prompts, or
+// projection countdowns in a push. This is wording only: severity,
+// thresholds, timing, sounds, recipients, dedupe and escalation are
+// unchanged, and an urgent low still says "urgent low" plainly.
 function buildAlertFromGlucose(value, userName, type) {
   const configs = {
     urgent_low: {
       severity: 'critical',
-      title: `🚨 Very Low — ${userName}`,
-      message: `${userName}'s glucose reading is ${value} mg/dL. You may want to check in with them.`,
+      title: `${userName}: ${value}, urgent low`,
+      message: `${value} mg/dL, urgent low.`,
     },
     low: {
       severity: 'urgent',
-      title: `📉 Low Reading — ${userName}`,
-      message: `${userName}'s glucose is ${value} mg/dL (below their range). You may want to check in.`,
+      title: `${userName}: ${value}, low`,
+      message: `${value} mg/dL, below range.`,
     },
     high: {
       severity: 'warning',
-      title: `📈 High Reading — ${userName}`,
-      message: `${userName}'s glucose is ${value} mg/dL (above their range).`,
+      title: `${userName}: ${value}, high`,
+      message: `${value} mg/dL, above range.`,
     },
     urgent_high: {
       severity: 'urgent',
-      title: `🚨 Very High — ${userName}`,
-      message: `${userName}'s glucose is ${value} mg/dL. You may want to check in with them.`,
+      title: `${userName}: ${value}, very high`,
+      message: `${value} mg/dL, very high.`,
     },
     rapid_drop: {
       severity: 'urgent',
-      title: `⬇️ Dropping Fast — ${userName}`,
-      message: `${userName}'s glucose is dropping quickly (now ${value} mg/dL).`,
+      title: `${userName}: ${value}, falling quickly`,
+      message: `${value} mg/dL, falling quickly.`,
     },
     rapid_rise: {
       severity: 'warning',
-      title: `⬆️ Rising Fast — ${userName}`,
-      message: `${userName}'s glucose is rising quickly (now ${value} mg/dL).`,
+      title: `${userName}: ${value}, rising quickly`,
+      message: `${value} mg/dL, rising quickly.`,
     },
     predicted_low: {
       severity: 'urgent',
-      title: `Heads up — ${userName} may go low soon`,
-      message: `${userName}'s glucose is ${value} mg/dL and falling steadily. Projected to go below range within ~${PREDICT_HORIZON_MIN} minutes.`,
+      title: `${userName}: ${value}, falling`,
+      message: `${value} mg/dL, falling toward low range.`,
     },
     predicted_high: {
       severity: 'warning',
-      title: `Heads up — ${userName} is trending high`,
-      message: `${userName}'s glucose is ${value} mg/dL and rising steadily. Projected to go above range within ~${PREDICT_HORIZON_MIN} minutes.`,
+      title: `${userName}: ${value}, rising`,
+      message: `${value} mg/dL, rising toward high range.`,
     },
     no_data: {
       severity: 'warning',
-      title: `No readings — ${userName}`,
-      message: `No glucose readings from ${userName} in over 45 minutes. This could be a sensor gap or connection issue.`,
+      title: `${userName}: no recent reading`,
+      message: 'No reading for over 45 minutes.',
     },
   };
-  return configs[type] || { severity: 'info', title: 'Notification', message: `Glucose reading: ${value} mg/dL` };
+  return configs[type] || { severity: 'info', title: `${userName}: glucose update`, message: `${value} mg/dL.` };
 }
 
 // ── Triage context ──────────────────────────────────────────────
@@ -109,8 +114,9 @@ async function buildTriageContext(userId, alertType, glucoseValue) {
     const isLowType = ['low', 'urgent_low', 'rapid_drop', 'predicted_low'].includes(alertType);
     const isHighType = ['high', 'urgent_high', 'rapid_rise', 'predicted_high'].includes(alertType);
 
-    // Nth occurrence today (same alert family)
-    if (isLowType || isHighType) {
+    // Nth occurrence today (same alert family). Actual threshold
+    // alerts only: a falling in-range reading is not a "2nd low".
+    if (['low', 'urgent_low', 'high', 'urgent_high'].includes(alertType)) {
       const startOfDay = new Date();
       startOfDay.setHours(0, 0, 0, 0);
       const familyTypes = isLowType
@@ -152,8 +158,9 @@ async function buildTriageContext(userId, alertType, glucoseValue) {
       }
     }
 
-    // Treatment context for lows — has anything been logged recently?
-    if (isLowType) {
+    // Treatment context for actual lows only — "no treatment logged"
+    // on an in-range falling reading reads as alarm, not information.
+    if (['low', 'urgent_low'].includes(alertType)) {
       try {
         const TreatmentEvent = require('../models/TreatmentEvent');
         const recentTreatment = await TreatmentEvent.findOne({
@@ -292,12 +299,10 @@ async function checkGlucoseAlert(userId, glucoseValue) {
 
     // Predictive low: in range now, but falling steadily toward the low
     // threshold. Simple linear projection over the last 30 min of readings.
-    let projectedMinutes = null;
     if (!alertType && glucoseValue > low) {
       const projection = await projectThresholdCrossing(userId, glucoseValue, low, 'down');
       if (projection && projection.minutesToCross <= PREDICT_HORIZON_MIN) {
         alertType = 'predicted_low';
-        projectedMinutes = projection.minutesToCross;
       }
     }
 
@@ -306,7 +311,6 @@ async function checkGlucoseAlert(userId, glucoseValue) {
       const projection = await projectThresholdCrossing(userId, glucoseValue, high, 'up');
       if (projection && projection.minutesToCross <= PREDICT_HORIZON_MIN) {
         alertType = 'predicted_high';
-        projectedMinutes = projection.minutesToCross;
       }
     }
 
@@ -343,12 +347,7 @@ async function checkGlucoseAlert(userId, glucoseValue) {
 
     // Build alert
     const alertConfig = buildAlertFromGlucose(glucoseValue, userName, alertType);
-    if (alertType === 'predicted_low' && projectedMinutes != null) {
-      alertConfig.message = `${userName}'s glucose is ${glucoseValue} mg/dL and falling steadily. Projected to go below range in ~${projectedMinutes} minutes.`;
-    }
-    if (alertType === 'predicted_high' && projectedMinutes != null) {
-      alertConfig.message = `${userName}'s glucose is ${glucoseValue} mg/dL and rising steadily. Projected to go above range in ~${projectedMinutes} minutes.`;
-    }
+    // Predicted alerts keep the calm base copy: no projection countdown.
 
     // Enrich with situational context so members can triage from the push alone
     const triage = await buildTriageContext(userId, alertType, glucoseValue);
@@ -609,8 +608,8 @@ async function escalateAlerts() {
         const protocol = responseProtocolSnippet(warrior?.responseProtocol);
         sendPushToUsersFiltered(
           ids,
-          `Escalated — ${alert.userName} needs a check-in`,
-          `${alert.message} No one has responded yet.${protocol ? ` Protocol: ${protocol}` : ''}`,
+          alert.title || buildAlertFromGlucose(alert.glucoseValue, alert.userName, alert.type).title,
+          `${alert.message} Not acknowledged yet.${protocol ? ` Protocol: ${protocol}` : ''}`,
           { alertId: alert._id.toString(), type: 'alert', severity: 'critical' },
           'glucoseAlerts'
         ).catch((err) => console.error('[Escalation] Push error:', err));
@@ -719,4 +718,4 @@ function startAlertJobs() {
   console.log('⏱  Alert jobs started (escalation every 2 min, no-data watchdog every 10 min)');
 }
 
-module.exports = { checkGlucoseAlert, startAlertJobs, escalateAlerts, checkNoDataAlerts };
+module.exports = { checkGlucoseAlert, startAlertJobs, escalateAlerts, checkNoDataAlerts, buildAlertFromGlucose };

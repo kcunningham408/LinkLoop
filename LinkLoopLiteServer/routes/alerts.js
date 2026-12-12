@@ -252,7 +252,7 @@ router.post('/:id/acknowledge', auth, async (req, res) => {
     // (not every circle member — only those who received the original alert)
     const notifiedMemberIds = alert.notifiedMembers.map(m => m.userId.toString());
     const ackNotifyIds = [...new Set([alert.userId.toString(), ...notifiedMemberIds])].filter(id => id !== userId);
-    const ackPushTitle = `✅ Alert Acknowledged`;
+    const ackPushTitle = 'Alert acknowledged';
     const ackPushBody = `${user?.profileEmoji || ''} ${user?.name || 'Someone'}: "${message.slice(0, 80)}"`.trim();
     sendAcknowledgmentPush(ackNotifyIds, alert.userId.toString(), userId, ackPushTitle, ackPushBody, {
       alertId: alert._id.toString(),
@@ -361,8 +361,8 @@ router.post('/:id/resolve', auth, async (req, res) => {
     const resolveCircleMemberIds = circles.map(c => c.memberId.toString());
     const resolveNotifyIds = [...new Set(resolveCircleMemberIds)];
     if (resolveNotifyIds.length > 0) {
-      const resolvePushTitle = '\u2705 Alert Resolved';
-      const resolvePushBody = `${user?.name || 'User'} resolved: "${(alert.title || '').slice(0, 80)}"`;
+      const resolvePushTitle = 'Alert resolved';
+      const resolvePushBody = (alert.title || 'Glucose alert').slice(0, 80);
       sendPushToUsersFiltered(resolveNotifyIds, resolvePushTitle, resolvePushBody, {
         alertId: alert._id.toString(),
         type: 'resolved',

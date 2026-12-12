@@ -36,12 +36,12 @@ async function checkSupplyLevels() {
       // Notify at 7 days, 3 days, 1 day, and 0 days
       if ([7, 3, 1, 0].includes(supply.daysLeft)) {
         const label = supply.daysLeft === 0
-          ? `${supply.emoji || '📦'} ${supply.name} has run out!`
+          ? `${supply.emoji || '📦'} ${supply.name}: 0 days left`
           : `${supply.emoji || '📦'} ${supply.name} — ${supply.daysLeft} day${supply.daysLeft !== 1 ? 's' : ''} left`;
 
         sendPushToUsers(
           [supply.userId.toString()],
-          '📦 Supply Reminder',
+          'Supply reminder',
           label,
           { type: 'supply_low', supplyId: supply._id.toString() }
         ).catch(err => console.error('[DailyJobs] Supply push error:', err.message));

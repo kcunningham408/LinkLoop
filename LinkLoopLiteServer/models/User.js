@@ -134,7 +134,11 @@ const userSchema = new mongoose.Schema({
     // last triggered a full credential re-login (rate-limited to 1/hour).
     shareFailureCount: { type: Number, default: 0 },
     shareNextRetryAt: { type: Date, default: null },
-    shareLastEmptyReauthAt: { type: Date, default: null }
+    shareLastEmptyReauthAt: { type: Date, default: null },
+    // True only when Dexcom explicitly rejected the stored credentials
+    // (SSO_AuthenticateAccountNotFound). Transient failures never set it,
+    // and automatic recovery never retries a user who has it set.
+    shareReconnectRequired: { type: Boolean, default: false }
   },
   // Nightscout — universal CGM bridge (Dexcom, Libre, Medtronic, etc.)
   nightscout: {

@@ -82,10 +82,72 @@ function noteShareAuthFailure(user) {
 }
 
 function resetShareFailureState(user) {
-  if (user.dexcomShare && (user.dexcomShare.shareFailureCount || user.dexcomShare.shareNextRetryAt)) {
+  if (user.dexcomShare && (user.dexcomShare.shareFailureCount ||
+      user.dexcomShare.shareNextRetryAt || user.dexcomShare.shareReconnectRequired)) {
     user.dexcomShare.shareFailureCount = 0;
     user.dexcomShare.shareNextRetryAt = null;
+    user.dexcomShare.shareReconnectRequired = false;
   }
+}
+
+// Only a code Dexcom itself uses to reject the account credentials may
+// require a manual reconnect. This is the sole invalid-credential code
+// already recognised in this codebase (routes/dexcom.js). In particular
+// SSO_InternalError, a bare 401/500, 502/503/504, timeouts and network
+// errors are NOT proof the password is wrong: on 2026-12-10 a transient
+// Dexcom 500/504 during re-auth was treated as bad credentials, every
+// Share user was flipped to connected=false, and the cron (which only
+// selected connected users) never tried Dexcom again.
+const SHARE_INVALID_CREDENTIAL_CODES = new Set(['SSO_AuthenticateAccountNotFound']);
+
+function isExplicitInvalidShareCredentials(err) {
+  return SHARE_INVALID_CREDENTIAL_CODES.has(err?.response?.data?.Code);
+}
+
+function hasStoredShareCredentials(user) {
+  return !!(user?.dexcomShare?.username && user?.dexcomShare?.passwordEncrypted);
+}
+
+// A user the server itself disconnected: the stored credentials are still
+// there and the circuit-breaker state from the failed attempt is recorded.
+// An intentional disconnect clears the credentials (routes/dexcom.js
+// share-disconnect and the provider adapter), so it can never match, and
+// neither can an explicit invalid-credential rejection.
+function isShareAutoDisconnectedRecoverable(user) {
+  const share = user?.dexcomShare;
+  return !!(share && !share.connected && !share.shareReconnectRequired &&
+    hasStoredShareCredentials(user) &&
+    (Number(share.shareFailureCount) > 0 || share.shareNextRetryAt));
+}
+
+function shouldAttemptShareSync(user) {
+  return hasStoredShareCredentials(user) && !user.dexcomShare.shareReconnectRequired &&
+    (!!user.dexcomShare.connected || isShareAutoDisconnectedRecoverable(user));
+}
+
+// Mongo twin of isShareAutoDisconnectedRecoverable, for the cron's user
+// selection. Backoff is still enforced per user before any Dexcom call.
+const SHARE_AUTO_DISCONNECTED_QUERY = {
+  'dexcomShare.connected': { $ne: true },
+  'dexcomShare.shareReconnectRequired': { $ne: true },
+  'dexcomShare.username': { $nin: [null, ''] },
+  'dexcomShare.passwordEncrypted': { $nin: [null, ''] },
+  $or: [
+    { 'dexcomShare.shareFailureCount': { $gt: 0 } },
+    { 'dexcomShare.shareNextRetryAt': { $ne: null } },
+  ],
+};
+
+// Record a failed Share attempt: always capped backoff, and disconnect
+// ONLY on an explicit invalid-credential code. A transient failure leaves
+// a connected user connected, and leaves an auto-disconnected user
+// eligible for one more cautious attempt once the backoff expires.
+function noteShareSyncFailure(user, err) {
+  if (isExplicitInvalidShareCredentials(err)) {
+    user.dexcomShare.connected = false;
+    user.dexcomShare.shareReconnectRequired = true;
+  }
+  noteShareAuthFailure(user);
 }
 
 // New credentials use authenticated AES-256-GCM encryption. The legacy XOR
@@ -214,8 +276,10 @@ function parseShareRecords(records, userId) {
 // ── Full sync for one user via Share API ──────────────────────────
 // Returns { synced: N } on success, throws on hard error.
 async function syncUserViaShare(user, GlucoseReading) {
-  if (!user.dexcomShare?.connected || !user.dexcomShare?.username || !user.dexcomShare?.passwordEncrypted) {
-    return null; // Not configured — caller should fall back to Individual Access API
+  if (!shouldAttemptShareSync(user)) {
+    return null; // Not configured / intentionally disconnected / manual
+    // reconnect required — caller should fall back to Individual Access API.
+    // Auto-disconnected users with stored credentials DO reach here.
   }
 
   // Circuit breaker: skip cheaply while a previous auth-failure backoff
@@ -263,9 +327,9 @@ async function syncUserViaShare(user, GlucoseReading) {
       user.dexcomShare.sessionId = sessionId;
     }
   } catch (err) {
-    // A failed credential login is an auth failure: count it toward the
-    // circuit breaker and persist before surfacing the error.
-    noteShareAuthFailure(user);
+    // Count it toward the circuit breaker and persist before surfacing
+    // the error; disconnect only on an explicit credential rejection.
+    noteShareSyncFailure(user, err);
     await user.save();
     throw err;
   }
@@ -295,25 +359,29 @@ async function syncUserViaShare(user, GlucoseReading) {
         // Clear stale session so next cron cycle starts fresh
         user.dexcomShare.sessionId = null;
         user.dexcomShare.accountId = null;
-        // Re-auth with the stored credentials failed — the Dexcom password
-        // is wrong or was changed. Mark disconnected (mirrors the OAuth
-        // path in dexcomSync.js) so the app shows it and the cron stops
-        // attempting Dexcom logins every cycle until the user reconnects.
-        user.dexcomShare.connected = false;
-        noteShareAuthFailure(user);
+        // A failed re-auth is NOT proof the password is wrong — Dexcom
+        // 500/504s look exactly like this. Back off (capped) and stay
+        // connected/recoverable unless Dexcom explicitly rejected the
+        // credentials, which is the only manual-reconnect case.
+        noteShareSyncFailure(user, retryErr);
         await user.save();
         throw retryErr;
       }
     } else {
-      // Unknown error — clear stale session so next cycle retries cleanly
+      // Unknown/transient error (e.g. 504, timeout, network) — clear the
+      // stale session, back off so the 3-minute cron cannot hammer
+      // Dexcom, and never disconnect on this evidence.
       user.dexcomShare.sessionId = null;
+      noteShareSyncFailure(user, err);
       await user.save();
       throw err;
     }
   }
 
   // The Share API answered (initial fetch or the re-auth retry): the
-  // consecutive-auth-failure streak is over.
+  // consecutive-auth-failure streak is over, and an auto-disconnected
+  // user who just recovered is connected again.
+  user.dexcomShare.connected = true;
   resetShareFailureState(user);
 
   // Empty result can also mean a silently-expired session (common after sensor
@@ -337,7 +405,7 @@ async function syncUserViaShare(user, GlucoseReading) {
       console.error(`[DexcomShare] Re-auth on empty also failed for user ${user._id}:`, retryErr.response?.data || retryErr.message);
       // If the new sensor is still in warmup, Dexcom legitimately returns nothing.
       // Save what we have and let the next cron cycle try again.
-      noteShareAuthFailure(user);
+      noteShareSyncFailure(user, retryErr);
       user.dexcomShare.lastSync = new Date();
       await user.save();
       return { synced: 0 };
@@ -394,6 +462,10 @@ module.exports = {
   noteShareAuthFailure,
   resetShareFailureState,
   isShareBackedOff,
+  isExplicitInvalidShareCredentials,
+  isShareAutoDisconnectedRecoverable,
+  shouldAttemptShareSync,
+  SHARE_AUTO_DISCONNECTED_QUERY,
   encryptPassword,
   decryptPassword,
   getAccountId,

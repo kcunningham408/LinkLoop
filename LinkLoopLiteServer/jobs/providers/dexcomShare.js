@@ -37,6 +37,7 @@ const dexcomShareProvider = {
       shareFailureCount: 0,
       shareNextRetryAt: null,
       shareLastEmptyReauthAt: null,
+      shareReconnectRequired: false,
     };
     await user.save();
     return { connected: true };
@@ -75,6 +76,7 @@ const dexcomShareProvider = {
       shareFailureCount: 0,
       shareNextRetryAt: null,
       shareLastEmptyReauthAt: null,
+      shareReconnectRequired: false,
     };
     await user.save();
   },

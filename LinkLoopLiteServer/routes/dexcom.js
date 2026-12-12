@@ -355,6 +355,10 @@ router.post('/share-connect', auth, async (req, res) => {
       region,
       connected: true,
       lastSync: null,
+      shareFailureCount: 0,
+      shareNextRetryAt: null,
+      shareLastEmptyReauthAt: null,
+      shareReconnectRequired: false,
     };
     await user.save();
 
@@ -379,6 +383,10 @@ router.delete('/share-disconnect', auth, async (req, res) => {
       region: 'us',
       connected: false,
       lastSync: null,
+      shareFailureCount: 0,
+      shareNextRetryAt: null,
+      shareLastEmptyReauthAt: null,
+      shareReconnectRequired: false,
     };
     await user.save();
 

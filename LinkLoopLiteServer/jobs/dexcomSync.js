@@ -7,7 +7,7 @@ const cron   = require('node-cron');
 const axios  = require('axios');
 const User   = require('../models/User');
 const GlucoseReading = require('../models/GlucoseReading');
-const { isShareBackedOff } = require('./dexcomShareProvider');
+const { isShareBackedOff, shouldAttemptShareSync, SHARE_AUTO_DISCONNECTED_QUERY } = require('./dexcomShareProvider');
 const { getProvider } = require('./providers');
 const { track, EVENTS } = require('../services/analytics');
 const { checkGlucoseAlert } = require('./alertChecker');
@@ -68,9 +68,12 @@ async function syncUser(user) {
   // Circuit breaker (audit P1-3): while a Share auth-failure backoff is
   // running, skip the Share attempt entirely (the provider also checks
   // itself) and let the OAuth fallback below run if it is connected.
-  if (user.dexcomShare?.connected && isShareBackedOff(user)) {
+  // shouldAttemptShareSync also covers users the server auto-disconnected
+  // on a transient Dexcom failure (stored credentials + recorded backoff);
+  // intentional disconnects and explicit credential rejections are excluded.
+  if (shouldAttemptShareSync(user) && isShareBackedOff(user)) {
     console.log(`[DexcomShare] Skipping user ${user._id} — Share backoff in effect`);
-  } else if (user.dexcomShare?.connected) {
+  } else if (shouldAttemptShareSync(user)) {
     try {
       const result = await getProvider('dexcom-share').syncUser(user);
       if (result !== null) {
@@ -239,6 +242,9 @@ function startDexcomSyncJob() {
         $or: [
           { 'dexcom.connected': true },
           { 'dexcomShare.connected': true },
+          // Safe automatic recovery: auto-disconnected Share users whose
+          // credentials are still stored (backoff enforced per user above).
+          SHARE_AUTO_DISCONNECTED_QUERY,
         ]
       });
       if (users.length === 0) {
